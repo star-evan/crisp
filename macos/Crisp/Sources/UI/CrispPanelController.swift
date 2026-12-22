@@ -89,7 +89,7 @@ final class CrispPanelController: NSObject {
 
     private func bindViewModel() {
         viewModel.onLayoutGeometryChanged = { [weak self] in
-            self?.syncPanelFrame(repositionToAnchor: false, animated: true)
+            self?.syncPanelFrame(repositionToAnchor: false, animated: false)
         }
         viewModel.onPopupPositionChanged = { [weak self] _ in
             guard let self = self, self.panel.isVisible, !self.isApplyingProgrammaticFrame else { return }
@@ -110,9 +110,7 @@ final class CrispPanelController: NSObject {
     }
 
     private var desiredSize: NSSize {
-        if viewModel.items.isEmpty {
-            return NSSize(width: Self.singleWidth, height: Self.emptyHeight)
-        } else if viewModel.showsDualIslands {
+        if viewModel.isPreviewVisible {
             return NSSize(width: Self.dualWidth, height: Self.fullHeight)
         } else {
             return NSSize(width: Self.singleWidth, height: Self.fullHeight)
@@ -161,9 +159,6 @@ final class CrispPanelController: NSObject {
 
     func reloadResults(preserveSelection: Bool) {
         viewModel.reload(preserveSelection: preserveSelection)
-        if panel.isVisible {
-            syncPanelFrame(repositionToAnchor: false, animated: true)
-        }
     }
 
     private func syncPanelFrame(repositionToAnchor: Bool, animated: Bool) {
@@ -399,9 +394,7 @@ final class CrispPanelController: NSObject {
 
         // Cmd + \ -> Toggle Dual-Island Live Stage
         if mods == .command && keyCode == kVK_ANSI_Backslash {
-            withAnimation(.snappy(duration: 0.24)) {
-                viewModel.isPreviewVisible.toggle()
-            }
+            viewModel.isPreviewVisible.toggle()
             return true
         }
 

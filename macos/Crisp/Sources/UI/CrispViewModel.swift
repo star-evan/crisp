@@ -130,12 +130,22 @@ final class CrispViewModel {
     }
 
     var showsDualIslands: Bool {
-        !items.isEmpty && isPreviewVisible
+        isPreviewVisible
+    }
+
+    var searchPlaceholder: String {
+        switch currentFilter {
+        case .all: return "Search clipboard or text in images…"
+        case .images: return "Filter images & Live Text…"
+        case .text: return "Filter text & code…"
+        case .files: return "Filter files & media…"
+        case .linksColors: return "Filter links & colors…"
+        case .pinned: return "Filter pinned items…"
+        }
     }
 
     func reload(preserveSelection: Bool) {
         let previousID = preserveSelection ? selectedID : nil
-        let wasEmpty = items.isEmpty
 
         let resp = CrispCoreBridge.shared.search(query: query, filter: currentFilter, limit: 150)
         items = resp.items
@@ -153,10 +163,6 @@ final class CrispViewModel {
                 selectedDetail = nil
             }
         }
-
-        if wasEmpty != items.isEmpty {
-            onLayoutGeometryChanged?()
-        }
     }
 
     func moveSelection(delta: Int) {
@@ -170,9 +176,7 @@ final class CrispViewModel {
         let all = CrispFilterTab.allCases
         let idx = all.firstIndex(of: currentFilter) ?? 0
         let nextIdx = (idx + delta + all.count) % all.count
-        withAnimation(.snappy(duration: 0.22)) {
-            currentFilter = all[nextIdx]
-        }
+        currentFilter = all[nextIdx]
     }
 
     func togglePinSelected() {

@@ -14,16 +14,19 @@ struct LiquidGlassRootView: View {
 
                 if vm.items.isEmpty {
                     emptyStateIsland
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     HStack(alignment: .top, spacing: 12) {
                         streamIsland
-                            .frame(width: vm.showsDualIslands ? 390 : 556)
+                            .frame(width: vm.isPreviewVisible ? 390 : 556)
 
-                        if vm.showsDualIslands, let detail = vm.selectedDetail {
-                            inspectorIsland(detail: detail)
-                                .frame(maxWidth: .infinity)
-                                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        if vm.isPreviewVisible {
+                            if let detail = vm.selectedDetail {
+                                inspectorIsland(detail: detail)
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Color.clear
+                                    .frame(maxWidth: .infinity, maxHeight: 468)
+                            }
                         }
                     }
                 }
@@ -48,15 +51,16 @@ struct LiquidGlassRootView: View {
                 .padding(.leading, 6)
 
             if isSnapshotRender {
-                Text(vm.query.isEmpty ? "Search clipboard or text in images…" : vm.query)
+                Text(vm.query.isEmpty ? vm.searchPlaceholder : vm.query)
                     .font(.system(size: 15.5, weight: .regular, design: .rounded))
                     .foregroundStyle(vm.query.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                TextField("Search clipboard or text in images…", text: $vm.query)
+                TextField(vm.searchPlaceholder, text: $vm.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15.5, weight: .regular, design: .rounded))
+                    .lineLimit(1)
                     .focused($isSearchFocused)
             }
 
@@ -71,42 +75,33 @@ struct LiquidGlassRootView: View {
                 .buttonStyle(.plain)
             }
 
-            // Inline Morphing Scope Chips (Icon-only when inactive, expands label on active chip)
+            // Stationary Fixed-Width Scope Icons (zero overflow, zero horizontal jumping!)
             HStack(spacing: 2) {
                 ForEach(CrispFilterTab.allCases, id: \.rawValue) { tab in
                     let isSelected = (vm.currentFilter == tab)
                     Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            vm.currentFilter = tab
-                        }
+                        vm.currentFilter = tab
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: tab.symbolName)
-                                .font(.system(size: 11, weight: .semibold))
-                            if isSelected {
-                                Text(tab.title)
-                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        Image(systemName: tab.symbolName)
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .frame(width: 30, height: 28)
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(Color.accentColor.opacity(0.16))
+                                        .overlay(
+                                            Capsule()
+                                                .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
+                                        )
+                                }
                             }
-                        }
-                        .padding(.horizontal, isSelected ? 10 : 7)
-                        .padding(.vertical, 6)
-                        .foregroundStyle(isSelected ? .primary : .secondary)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(Color.accentColor.opacity(0.18))
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.75)
-                                    )
-                                    .matchedGeometryEffect(id: "ActiveScopePill", in: filterNamespace)
-                            }
-                        }
                     }
                     .buttonStyle(.plain)
                     .help(tab.title)
                 }
             }
+            .fixedSize()
 
             // Quick Popup Position Switcher (Flat single-level menu, no nested submenu)
             Menu {
@@ -121,27 +116,24 @@ struct LiquidGlassRootView: View {
                 Image(systemName: vm.popupPosition.symbolName)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 26, height: 28)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Popup Position: \(vm.popupPosition.title)")
 
-            if !vm.items.isEmpty {
-                Button {
-                    withAnimation(.snappy(duration: 0.24)) {
-                        vm.isPreviewVisible.toggle()
-                    }
-                } label: {
-                    Image(systemName: "sidebar.trailing")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(vm.isPreviewVisible ? Color.accentColor : .secondary)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .help("Toggle Live Preview Island (⌘\\)")
+            Button {
+                vm.isPreviewVisible.toggle()
+            } label: {
+                Image(systemName: "sidebar.trailing")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(vm.isPreviewVisible ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
             }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Toggle Live Preview Island (⌘\\)")
         }
         .padding(.horizontal, 14)
         .frame(height: 52)
@@ -156,32 +148,56 @@ struct LiquidGlassRootView: View {
         .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
     }
 
-    // MARK: - Compact Single-Island Empty State (Zero Dead Split-Pane Void!)
+    // MARK: - Stationary Full-Height Empty State (Zero Window Jumping on Filter Switch!)
+
+    private var emptyStateHeadline: String {
+        if !vm.query.isEmpty {
+            return "No Matches for “\(vm.query)”"
+        }
+        switch vm.currentFilter {
+        case .all: return "Clipboard Stream is Ready"
+        case .images: return "No Images Yet"
+        case .text: return "No Text or Code Yet"
+        case .files: return "No Files Yet"
+        case .linksColors: return "No Links or Colors Yet"
+        case .pinned: return "No Pinned Items"
+        }
+    }
+
+    private var emptyStateSubtitle: String {
+        if !vm.query.isEmpty {
+            return "Try another keyword or press Esc to clear search."
+        }
+        switch vm.currentFilter {
+        case .all:
+            return "Copy any screenshot, file, color, or snippet — Crisp indexes text inside images automatically."
+        case .pinned:
+            return "Select any clipboard item and press ⌘D to pin it permanently."
+        default:
+            return "Press Tab to switch categories, or copy new content."
+        }
+    }
 
     private var emptyStateIsland: some View {
-        VStack(spacing: 14) {
-            Image(systemName: vm.query.isEmpty ? "sparkles.rectangle.stack" : "magnifyingglass")
-                .font(.system(size: 32, weight: .light))
+        VStack(spacing: 12) {
+            Image(systemName: vm.query.isEmpty ? vm.currentFilter.symbolName : "magnifyingglass")
+                .font(.system(size: 30, weight: .light))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
 
             VStack(spacing: 4) {
-                Text(vm.query.isEmpty ? "Clipboard Stream is Ready" : "No Matches for “\(vm.query)”")
+                Text(emptyStateHeadline)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 
-                Text(
-                    vm.query.isEmpty
-                        ? "Copy any screenshot, file, color, or snippet — Crisp indexes text inside images automatically."
-                        : "Try a different keyword or press Esc to clear search."
-                )
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+                Text(emptyStateSubtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 380)
             }
 
-            if vm.query.isEmpty {
+            if vm.query.isEmpty && vm.currentFilter == .all {
                 HStack(spacing: 10) {
                     Button("Load Showcase Samples") {
                         vm.loadShowcaseSamples()
@@ -189,19 +205,12 @@ struct LiquidGlassRootView: View {
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.regular)
-
-                    Button("Import from Maccy…") {
-                        vm.onImportMaccyAction?()
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.regular)
                 }
                 .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 214)
+        .frame(height: 468)
         .padding(.horizontal, 24)
         .background {
             if isSnapshotRender {
