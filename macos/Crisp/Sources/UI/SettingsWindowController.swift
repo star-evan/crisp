@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 @MainActor
@@ -94,6 +95,7 @@ private struct CrispSettingsView: View {
     @State private var popupPosition: CrispPopupPosition = CrispPopupPosition.saved
     @State private var maxItems: Int = (UserDefaults.standard.object(forKey: "CrispMaxItems") as? Int ?? 5_000)
     @State private var autoPaste: Bool = (UserDefaults.standard.object(forKey: "CrispAutoPaste") as? Bool ?? true)
+    @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @State private var axGranted: Bool = PasteService.checkAccessibility(prompt: false)
     @State private var stats: CrispStats? = CrispCoreBridge.shared.stats()
 
@@ -122,6 +124,19 @@ private struct CrispSettingsView: View {
                 Toggle("Paste directly into active app on Return", isOn: $autoPaste)
                     .onChange(of: autoPaste) { _, newValue in
                         UserDefaults.standard.set(newValue, forKey: "CrispAutoPaste")
+                    }
+
+                Toggle("Launch Crisp at Login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        do {
+                            if enabled {
+                                try SMAppService.mainApp.register()
+                            } else {
+                                try SMAppService.mainApp.unregister()
+                            }
+                        } catch {
+                            launchAtLogin = (SMAppService.mainApp.status == .enabled)
+                        }
                     }
 
                 HStack {
@@ -216,6 +231,7 @@ private struct CrispSettingsView: View {
         .formStyle(.grouped)
         .onAppear {
             axGranted = PasteService.checkAccessibility(prompt: false)
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
             popupPosition = CrispPopupPosition.saved
             stats = CrispCoreBridge.shared.stats()
         }
