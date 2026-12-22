@@ -1,0 +1,152 @@
+import AppKit
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private var monitor: ClipboardMonitor!
+    private var panelController: CrispPanelController!
+    private lazy var settingsController: SettingsWindowController = {
+        let ctrl = SettingsWindowController()
+        ctrl.onHistoryMutated = { [weak self] in
+            self?.panelController.reloadResults(preserveSelection: false)
+        }
+        return ctrl
+    }()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+
+        let savedMax = UserDefaults.standard.object(forKey: "CrispMaxItems") as? Int ?? 5_000
+        CrispCoreBridge.shared.setMaxItems(savedMax)
+
+        if args.contains("--seed-demo") {
+            DemoSeeder.seedShowcaseItems()
+        }
+
+        monitor = ClipboardMonitor()
+        panelController = CrispPanelController(monitor: monitor)
+        panelController.onOpenSettings = { [weak self] in
+            self?.openSettings()
+        }
+
+        // Optional headless/CI UI snapshot export (`Crisp --seed-demo --snapshot /path/to/preview.png`)
+        if let snapIdx = args.firstIndex(of: "--snapshot"), snapIdx + 1 < args.count {
+            let outputPath = args[snapIdx + 1]
+            _ = panelController.exportSnapshotPNG(to: outputPath)
+            NSApp.terminate(nil)
+            return
+        }
+
+        setupStatusBarItem()
+        monitor.start()
+
+        GlobalHotKeyManager.shared.onTrigger = { [weak self] in
+            self?.panelController.toggle()
+        }
+        GlobalHotKeyManager.shared.install()
+
+        if args.contains("--show") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                self?.panelController.show()
+            }
+        }
+    }
+
+    private func setupStatusBarItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            let img = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Crisp Clipboard")
+            img?.isTemplate = true
+            button.image = img
+            button.toolTip = "Crisp Clipboard (\(GlobalHotKeyManager.shared.currentPreset.shortGlyph))"
+            button.target = self
+            button.action = #selector(handleStatusBarClick(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+    }
+
+    private func buildStatusMenu() -> NSMenu {
+        let menu = NSMenu()
+        let hk = GlobalHotKeyManager.shared.currentPreset.shortGlyph
+
+        let openItem = NSMenuItem(title: "Open Crisp (\(hk))", action: #selector(togglePanel), keyEquivalent: "")
+        openItem.target = self
+        menu.addItem(openItem)
+
+        if let st = CrispCoreBridge.shared.stats() {
+            let statItem = NSMenuItem(
+                title: "\(st.total_items) items · \(st.image_items) images · CAS \(CrispFormatting.formatBytes(st.cas_bytes))",
+                action: nil,
+                keyEquivalent: ""
+            )
+            statItem.isEnabled = false
+            menu.addItem(statItem)
+        }
+
+        menu.addItem(.separator())
+
+        let seedItem = NSMenuItem(title: "Load Showcase Samples", action: #selector(loadDemoSamples), keyEquivalent: "")
+        seedItem.target = self
+        menu.addItem(seedItem)
+
+        let prefsItem = NSMenuItem(title: "Preferences & Maccy Import…", action: #selector(openSettings), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
+        let clearItem = NSMenuItem(title: "Clear Unpinned History", action: #selector(clearHistory), keyEquivalent: "")
+        clearItem.target = self
+        menu.addItem(clearItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "Quit Crisp", action: #selector(quitApp), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        return menu
+    }
+
+    @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent else {
+            panelController.toggle()
+            return
+        }
+        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            statusItem.menu = buildStatusMenu()
+            statusItem.button?.performClick(nil)
+            statusItem.menu = nil
+        } else {
+            panelController.toggle()
+        }
+    }
+
+    @objc private func togglePanel() {
+        panelController.toggle()
+    }
+
+    @objc private func loadDemoSamples() {
+        DemoSeeder.seedShowcaseItems()
+        panelController.show()
+    }
+
+    @objc private func openSettings() {
+        settingsController.present()
+    }
+
+    @objc private func clearHistory() {
+        _ = CrispCoreBridge.shared.clearUnpinned()
+        panelController.reloadResults(preserveSelection: false)
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+}
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.run()
+}

@@ -1,0 +1,124 @@
+# Crisp
+
+**English** | [简体中文](./README.zh-CN.md)
+
+A keyboard-first macOS clipboard manager built with a **Rust storage & fuzzy search core** and a **pure native Swift AppKit UI** — designed for developers and designers who love Maccy's speed, but actually copy screenshots, media files, code snippets, and credentials all day.
+
+![Crisp Dual-Pane Preview](./docs/preview.png)
+
+---
+
+## Why Crisp?
+
+Maccy is fast for short single-line strings, but breaks down once your clipboard mixes screenshots, `file://` media paths, and multi-line notes:
+
+- **Images aren't 30px blurry specks**: Crisp renders `126×70` Retina aspect-filled cards right in the list and pairs them with an instant high-resolution **Inspector Pane** (`⌘\` to toggle compact single-column mode anytime).
+- **Search text *inside* screenshots (Offline ANE OCR)**: Every copied image is indexed in the background by macOS `Vision.framework` (`VNRecognizeTextRequest` on the Apple Neural Engine, Chinese + English, ~0% CPU). Search a phrase from a screenshot to find the image, or press `⇧⌘C` to copy just the extracted OCR text.
+- **`file://` paths & media are first-class citizens**: Copying files in Finder or `file:///Users/.../Recording.MP4` strings automatically resolves into clean filenames, byte sizes, and live `QuickLookThumbnailing` previews.
+- **Zero-bloat storage (`BLAKE3` CAS + Perceptual `dHash`)**: Uncompressed macOS TIFF screenshots are hardware-transcoded via `ImageIO` into compact PNGs + Retina JPEG thumbnails, content-addressed by `BLAKE3`, and deduplicated against rapid consecutive duplicate captures via 64-bit perceptual `dHash`.
+- **Sub-millisecond search across 50,000 items**: Powered by a 64-bit Unicode character bloom filter + [`nucleo-matcher`](https://github.com/helix-editor/nucleo) (the fuzzy matcher behind the Helix editor) over an in-memory hot index backed by SQLite (`WAL` + `mmap`).
+- **One-click migration from Maccy**: Import your existing Maccy `Storage.sqlite` history (texts, links, pins, copy counts, and images) directly from Preferences (`⌘,`).
+
+---
+
+## Benchmarks (50,001 Mixed Items on Apple Silicon)
+
+Reproduce locally anytime with `make bench` (`cargo run --release --example bench_search`):
+
+| Workload (50,001 items in Hot Index) | Latency (µs) | Latency (ms) |
+| :--- | ---: | ---: |
+| Empty query wakeup (top 80 items) | **49.2 µs** | **0.049 ms** |
+| CJK phrase search (`精准验证矩阵`) | **88.5 µs** | **0.088 ms** |
+| Screenshot OCR search (`information-presentation`) | **91.3 µs** | **0.091 ms** |
+| Multi-core fuzzy code search (`srchfzzyidx`, 8,334 matches) | **3,450.6 µs** | **3.451 ms** |
+
+- **App bundle size**: **~4.3 MB** (`Crisp.app`, zero Electron/WebView/Tauri runtime)
+- **UI Architecture**: Non-activating `NSPanel` + cell-recycled `NSTableView` (120Hz ProMotion scrolling, never steals active app focus)
+
+---
+
+## Architecture
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                   Native Swift / AppKit Frontend                     │
+│  • Non-activating NSPanel + Virtualized NSTableView (120Hz)          │
+│  • Adaptive Dual-Pane Inspector (Images, OCR, QuickLook, Code, HEX)  │
+│  • ImageIO Hardware Downsampler + 64-bit Perceptual dHash            │
+│  • Apple Neural Engine Vision.framework Offline OCR (zh-Hans/en-US)  │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │ Zero-dependency C-ABI (libcrisp_core.a)
+┌──────────────────────────────▼───────────────────────────────────────┐
+│                       Rust Core (crisp-core)                         │
+│  • In-Memory Hot Index + 64-bit Unicode Bloom Mask + Nucleo Matcher  │
+│  • SQLite WAL + 256MB mmap Metadata Store                            │
+│  • BLAKE3 Content-Addressed Storage (CAS) & Orphan Garbage Collector │
+│  • Rich Classifier (file://, #HEX/RGB, Code Lang, API Secret Masker) │
+│  • Native Maccy CoreData/SwiftData SQLite Importer                   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Installation
+
+### Homebrew
+
+```bash
+brew install --cask star-evan/tap/crisp
+```
+
+### Build from Source
+
+Requires only **Rust (`cargo`)** and **Xcode / Swift 5.10+** on macOS 14.0+ (zero external codegen tools):
+
+```bash
+git clone https://github.com/star-evan/crisp.git
+cd crisp
+
+# Build dist/Crisp.app (~4.3 MB)
+make app
+
+# Launch Crisp
+make run
+
+# Or build a Universal Binary (Apple Silicon + Intel) release archive
+make universal
+```
+
+> **Auto-Paste Note**: Crisp opens globally via `⇧⌘V` (configurable in `⌘,` Preferences) without requiring special permissions. To automatically dispatch `⌘V` into your active window on `Return`, grant **Accessibility** permission when prompted in `Preferences (⌘,)`.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `⇧⌘V` *(configurable)* | Toggle Crisp panel globally |
+| `↑` / `↓` or `⌃P` / `⌃N` | Navigate clipboard history |
+| `↩` | Paste selected item into active app |
+| `⇧↩` | Paste as **Plain Text** (or paste **OCR text** for images) |
+| `⌘1` … `⌘9` | Instant paste row `1…9` |
+| `⇧⌘C` | Copy **OCR text** (images) or **File Path** (files) |
+| `⌘D` | Pin / Unpin selected item |
+| `⌘R` | Reveal file or cached image in Finder |
+| `⌘E` | Reveal / Hide masked API secrets (`sk-...`, `ghp_...`, JWT, AWS) |
+| `⇥` / `⇧⇥` | Cycle filter tabs (`All`, `Images`, `Text & Code`, `Files`, `Links & Colors`, `Pinned`) |
+| `⌘\` | Toggle Dual-Pane Inspector vs. Compact Single-Column mode |
+| `⌘⌫` / `⌥⌘⌫` | Delete item / Clear all unpinned items |
+| `⌘,` | Open Preferences & **One-Click Maccy Importer** |
+| `Esc` | Clear search query, or dismiss Crisp |
+
+---
+
+## Privacy & Security
+
+- **100% Offline**: Zero network requests, zero telemetry, zero cloud sync. All data lives locally in `~/Library/Application Support/Crisp`.
+- **Password Manager Guard**: Automatically ignores clipboard writes flagged with `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`, or originating from 1Password, Bitwarden, Keychain Access, and KeePassXC.
+- **Credential Masking**: API tokens (`sk-...`, `ghp_...`, `AKIA...`, JWTs, PEM private keys) are automatically masked in list rows and previews (`sk-proj••••••••9K2m`) until explicitly revealed with `⌘E`.
+
+---
+
+## License
+
+[MIT](./LICENSE) © [star-evan](https://github.com/star-evan)

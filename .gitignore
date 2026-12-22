@@ -1,0 +1,10 @@
+target/
+build/
+dist/
+*.DS_Store
+.swiftpm/
+macos/Crisp/.build/
+macos/Crisp/Resources/AppIcon.icns
+*.app/
+*.dmg
+*.zip
