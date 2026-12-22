@@ -92,6 +92,9 @@ private struct CrispSettingsView: View {
     let onPositionChanged: (CrispPopupPosition) -> Void
 
     @State private var selectedPreset: HotKeyPreset = GlobalHotKeyManager.shared.currentPreset
+    @State private var customHotKey: CustomHotKey? = GlobalHotKeyManager.shared.customHotKey
+    @State private var isRecordingShortcut: Bool = false
+    @State private var recorderMonitor: Any?
     @State private var popupPosition: CrispPopupPosition = CrispPopupPosition.saved
     @State private var maxItems: Int = (UserDefaults.standard.object(forKey: "CrispMaxItems") as? Int ?? 5_000)
     @State private var autoPaste: Bool = (UserDefaults.standard.object(forKey: "CrispAutoPaste") as? Bool ?? true)
@@ -102,13 +105,32 @@ private struct CrispSettingsView: View {
     var body: some View {
         Form {
             Section("Shortcut, Position & Paste") {
-                Picker("Global Shortcut", selection: $selectedPreset) {
+                Picker("Preset Shortcut", selection: $selectedPreset) {
                     ForEach(HotKeyPreset.allCases, id: \.rawValue) { preset in
                         Text(preset.displayLabel).tag(preset)
                     }
                 }
                 .onChange(of: selectedPreset) { _, newValue in
+                    customHotKey = nil
                     GlobalHotKeyManager.shared.currentPreset = newValue
+                }
+
+                HStack {
+                    Text("Custom Shortcut")
+                    Spacer()
+                    if let custom = customHotKey, !isRecordingShortcut {
+                        Text(custom.displayString)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                    }
+                    Button(isRecordingShortcut ? "Press keys… (Esc to cancel)" : "Record Shortcut…") {
+                        toggleShortcutRecording()
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
                 }
 
                 Picker("Popup Position", selection: $popupPosition) {
@@ -233,7 +255,52 @@ private struct CrispSettingsView: View {
             axGranted = PasteService.checkAccessibility(prompt: false)
             launchAtLogin = (SMAppService.mainApp.status == .enabled)
             popupPosition = CrispPopupPosition.saved
+            customHotKey = GlobalHotKeyManager.shared.customHotKey
             stats = CrispCoreBridge.shared.stats()
+        }
+        .onDisappear {
+            stopRecordingShortcut()
+        }
+    }
+
+    private func toggleShortcutRecording() {
+        if isRecordingShortcut {
+            stopRecordingShortcut()
+            return
+        }
+        isRecordingShortcut = true
+        recorderMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if Int(event.keyCode) == 53 { // Escape cancels recording
+                stopRecordingShortcut()
+                return nil
+            }
+            // Require at least one modifier (Cmd / Option / Ctrl)
+            guard !mods.intersection([.command, .option, .control]).isEmpty else {
+                return nil
+            }
+            let display = GlobalHotKeyManager.formatShortcut(
+                keyCode: event.keyCode,
+                flags: mods,
+                characters: event.charactersIgnoringModifiers
+            )
+            let recorded = CustomHotKey(
+                keyCode: UInt32(event.keyCode),
+                carbonModifiers: GlobalHotKeyManager.carbonModifiers(from: mods),
+                displayString: display
+            )
+            customHotKey = recorded
+            GlobalHotKeyManager.shared.customHotKey = recorded
+            stopRecordingShortcut()
+            return nil
+        }
+    }
+
+    private func stopRecordingShortcut() {
+        isRecordingShortcut = false
+        if let mon = recorderMonitor {
+            NSEvent.removeMonitor(mon)
+            recorderMonitor = nil
         }
     }
 }

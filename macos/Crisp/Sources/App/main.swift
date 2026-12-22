@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let img = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Crisp Clipboard")
             img?.isTemplate = true
             button.image = img
-            button.toolTip = "Crisp Clipboard (\(GlobalHotKeyManager.shared.currentPreset.shortGlyph))"
+            button.toolTip = "Crisp Clipboard (\(GlobalHotKeyManager.shared.activeShortGlyph))"
             button.target = self
             button.action = #selector(handleStatusBarClick(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildStatusMenu() -> NSMenu {
         let menu = NSMenu()
-        let hk = GlobalHotKeyManager.shared.currentPreset.shortGlyph
+        let hk = GlobalHotKeyManager.shared.activeShortGlyph
 
         let openItem = NSMenuItem(title: "Open Crisp (\(hk))", action: #selector(togglePanel), keyEquivalent: "")
         openItem.target = self

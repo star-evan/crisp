@@ -248,12 +248,31 @@ struct LiquidGlassRootView: View {
                                 .onTapGesture {
                                     vm.selectedID = item.id
                                 }
-                                .simultaneousGesture(
-                                    TapGesture(count: 2).onEnded {
+                                .contextMenu {
+                                    Button("Paste") {
                                         vm.selectedID = item.id
                                         vm.onPasteAction?(item, .standard)
                                     }
-                                )
+                                    Button("Paste as Plain Text") {
+                                        vm.selectedID = item.id
+                                        vm.onPasteAction?(item, .plainTextOnly)
+                                    }
+                                    if item.kind == .image || item.kind == .file {
+                                        Button(item.kind == .image ? "Copy Live Text (OCR)" : "Copy File Path") {
+                                            vm.selectedID = item.id
+                                            vm.onCopySecondaryAction?(item)
+                                        }
+                                    }
+                                    Divider()
+                                    Button(item.is_pinned ? "Unpin" : "Pin to Top") {
+                                        vm.selectedID = item.id
+                                        vm.togglePinSelected()
+                                    }
+                                    Button("Delete", role: .destructive) {
+                                        vm.selectedID = item.id
+                                        vm.deleteSelected()
+                                    }
+                                }
                             }
                         }
                         .padding(9)

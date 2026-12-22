@@ -4,7 +4,7 @@ import SwiftUI
 
 final class CrispPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeMain: Bool { true }
 }
 
 @MainActor
@@ -29,7 +29,7 @@ final class CrispPanelController: NSObject {
         self.monitor = monitor
         self.panel = CrispPanel(
             contentRect: NSRect(x: 0, y: 0, width: Self.dualWidth, height: Self.fullHeight),
-            styleMask: [.nonactivatingPanel, .borderless],
+            styleMask: [.borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -61,17 +61,22 @@ final class CrispPanelController: NSObject {
             name: NSWindow.didResignKeyNotification,
             object: panel
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePanelResignedKey),
+            name: NSApplication.didResignActiveNotification,
+            object: nil
+        )
     }
 
     private func configurePanel() {
         panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isMovableByWindowBackground = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        // NSGlassEffectView renders its own native per-island refractive rim & soft elevation shadow;
-        // disabling legacy outer rectangular window shadow prevents double/boxy shadow artifacts.
         panel.hasShadow = false
     }
 
@@ -110,8 +115,11 @@ final class CrispPanelController: NSObject {
     // MARK: - Show / Hide / Toggle
 
     func toggle() {
-        if panel.isVisible && panel.isKeyWindow {
+        if panel.isVisible && NSApp.isActive && panel.isKeyWindow {
             hide()
+            if let prev = previousApp, !prev.isTerminated {
+                prev.activate()
+            }
         } else {
             show()
         }
@@ -119,7 +127,7 @@ final class CrispPanelController: NSObject {
 
     func show() {
         let front = NSWorkspace.shared.frontmostApplication
-        if front?.bundleIdentifier != Bundle.main.bundleIdentifier {
+        if let front = front, front.bundleIdentifier != Bundle.main.bundleIdentifier {
             previousApp = front
         }
 
@@ -127,8 +135,13 @@ final class CrispPanelController: NSObject {
         viewModel.reload(preserveSelection: false)
         syncPanelFrame(repositionToAnchor: true, animated: false)
 
+        NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        viewModel.focusToken &+= 1
+        panel.orderFrontRegardless()
+        DispatchQueue.main.async { [weak self] in
+            self?.panel.makeKey()
+            self?.viewModel.focusToken &+= 1
+        }
     }
 
     func hide() {
@@ -230,7 +243,9 @@ final class CrispPanelController: NSObject {
 
     private func installKeyboardMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.panel.isKeyWindow else { return event }
+            guard let self = self, self.panel.isVisible else { return event }
+            let anotherCrispWindowIsKey = NSApp.windows.contains(where: { $0 !== self.panel && $0.isVisible && $0.isKeyWindow })
+            guard !anotherCrispWindowIsKey && NSApp.modalWindow == nil else { return event }
             if self.handleKeyEvent(event) {
                 return nil
             }
@@ -238,53 +253,98 @@ final class CrispPanelController: NSObject {
         }
     }
 
+    private var isComposingMarkedText: Bool {
+        if let tv = panel.firstResponder as? NSTextView {
+            return tv.hasMarkedText()
+        }
+        return false
+    }
+
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        // Strip .numericPad, .function (always set on macOS arrow keys!), and .capsLock!
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let keyCode = Int(event.keyCode)
 
-        // Up / Down arrows
-        if keyCode == kVK_DownArrow && (flags.isEmpty || flags == .numericPad || flags == .function) {
-            viewModel.moveSelection(delta: 1)
-            return true
-        }
-        if keyCode == kVK_UpArrow && (flags.isEmpty || flags == .numericPad || flags == .function) {
-            viewModel.moveSelection(delta: -1)
-            return true
-        }
+        // Let Chinese/CJK IME candidate bar handle arrow/enter/esc while actively composing pinyin
+        let composing = isComposingMarkedText
 
-        // Ctrl+N / Ctrl+P
-        if flags == .control {
-            if chars == "n" { viewModel.moveSelection(delta: 1); return true }
-            if chars == "p" { viewModel.moveSelection(delta: -1); return true }
-        }
-
-        // Return / Shift+Return
-        if keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter {
-            if let item = viewModel.selectedSummary {
-                executePaste(item: item, mode: flags.contains(.shift) ? .plainTextOnly : .standard)
+        // Down / Up arrows (+ PageDown / PageUp + Cmd+Up/Down)
+        if !composing && keyCode == kVK_DownArrow {
+            if mods.isEmpty {
+                viewModel.moveSelection(delta: 1)
+                return true
+            } else if mods == .command {
+                viewModel.moveSelection(delta: max(1, viewModel.items.count))
+                return true
+            } else if mods == .option {
+                viewModel.moveSelection(delta: 5)
+                return true
             }
+        }
+        if !composing && keyCode == kVK_UpArrow {
+            if mods.isEmpty {
+                viewModel.moveSelection(delta: -1)
+                return true
+            } else if mods == .command {
+                viewModel.moveSelection(delta: -max(1, viewModel.items.count))
+                return true
+            } else if mods == .option {
+                viewModel.moveSelection(delta: -5)
+                return true
+            }
+        }
+        if !composing && keyCode == kVK_PageDown && mods.isEmpty {
+            viewModel.moveSelection(delta: 6)
+            return true
+        }
+        if !composing && keyCode == kVK_PageUp && mods.isEmpty {
+            viewModel.moveSelection(delta: -6)
             return true
         }
 
-        // Escape: clear search first, then close
-        if keyCode == kVK_Escape {
+        // Ctrl+N / Ctrl+P / Ctrl+J / Ctrl+K navigation
+        if !composing && mods == .control {
+            if keyCode == kVK_ANSI_N || keyCode == kVK_ANSI_J {
+                viewModel.moveSelection(delta: 1)
+                return true
+            }
+            if keyCode == kVK_ANSI_P || keyCode == kVK_ANSI_K {
+                viewModel.moveSelection(delta: -1)
+                return true
+            }
+        }
+
+        // Return / Shift+Return -> Paste
+        if !composing && (keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter) {
+            if mods.isEmpty || mods == .shift {
+                if let item = viewModel.selectedSummary {
+                    executePaste(item: item, mode: mods.contains(.shift) ? .plainTextOnly : .standard)
+                }
+                return true
+            }
+        }
+
+        // Escape: clear search first, then close and restore previous app focus
+        if !composing && keyCode == kVK_Escape && mods.isEmpty {
             if !viewModel.query.isEmpty {
                 viewModel.query = ""
             } else {
                 hide()
+                if let prev = previousApp, !prev.isTerminated {
+                    prev.activate()
+                }
             }
             return true
         }
 
         // Tab / Shift+Tab: cycle filter pills
-        if keyCode == kVK_Tab {
-            viewModel.cycleFilter(delta: flags.contains(.shift) ? -1 : 1)
+        if !composing && keyCode == kVK_Tab && (mods.isEmpty || mods == .shift) {
+            viewModel.cycleFilter(delta: mods.contains(.shift) ? -1 : 1)
             return true
         }
 
-        // Cmd + 1...9 -> Quick Paste
-        if flags == .command, let digit = Int(chars), (1...9).contains(digit) {
+        // Cmd + 1...9 -> Hardware keycode quick paste (works even under Chinese Pinyin IME!)
+        if mods == .command, let digit = Self.digitForKeyCode(keyCode) {
             let idx = digit - 1
             if idx < viewModel.items.count {
                 let target = viewModel.items[idx]
@@ -294,26 +354,26 @@ final class CrispPanelController: NSObject {
             return true
         }
 
-        // Cmd + D -> Pin / Unpin
-        if flags == .command && chars == "d" {
+        // Cmd + D or Cmd + P -> Pin / Unpin
+        if mods == .command && (keyCode == kVK_ANSI_D || keyCode == kVK_ANSI_P) {
             viewModel.togglePinSelected()
             return true
         }
 
         // Cmd + R -> Reveal in Finder
-        if flags == .command && chars == "r" {
+        if mods == .command && keyCode == kVK_ANSI_R {
             viewModel.revealSelectedInFinder()
             return true
         }
 
         // Cmd + E -> Reveal masked secret
-        if flags == .command && chars == "e" {
+        if mods == .command && keyCode == kVK_ANSI_E {
             viewModel.isSecretRevealed.toggle()
             return true
         }
 
         // Cmd + \ -> Toggle Dual-Island Live Stage
-        if flags == .command && chars == "\\" {
+        if mods == .command && keyCode == kVK_ANSI_Backslash {
             withAnimation(.snappy(duration: 0.24)) {
                 viewModel.isPreviewVisible.toggle()
             }
@@ -321,32 +381,47 @@ final class CrispPanelController: NSObject {
         }
 
         // Cmd + , -> Preferences
-        if flags == .command && chars == "," {
+        if mods == .command && keyCode == kVK_ANSI_Comma {
             onOpenSettings?()
             return true
         }
 
         // Shift + Cmd + C -> Copy Live Text (OCR) or File Path
-        if flags == [.command, .shift] && chars == "c" {
+        if mods == [.command, .shift] && keyCode == kVK_ANSI_C {
             if let item = viewModel.selectedSummary {
                 executeCopySecondary(item: item)
             }
             return true
         }
 
-        // Cmd + Delete -> Delete selected item
-        if flags == .command && keyCode == kVK_Delete {
+        // Cmd + Delete (or Forward Delete) -> Delete selected item
+        if mods == .command && (keyCode == kVK_Delete || keyCode == kVK_ForwardDelete) {
             viewModel.deleteSelected()
             return true
         }
 
         // Option + Cmd + Delete -> Clear all unpinned items
-        if flags == [.command, .option] && keyCode == kVK_Delete {
+        if mods == [.command, .option] && (keyCode == kVK_Delete || keyCode == kVK_ForwardDelete) {
             viewModel.clearUnpinned()
             return true
         }
 
         return false
+    }
+
+    private static func digitForKeyCode(_ keyCode: Int) -> Int? {
+        switch keyCode {
+        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 1
+        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 2
+        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 3
+        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 4
+        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 5
+        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 6
+        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 7
+        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 8
+        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 9
+        default: return nil
+        }
     }
 
     private func executePaste(item: CrispSummary, mode: PasteMode) {
@@ -426,7 +501,12 @@ final class CrispPanelController: NSObject {
     }
 
     @objc private func handlePanelResignedKey() {
-        if NSApp.modalWindow == nil {
+        // Don't hide if Settings window or a modal NSOpenPanel is open inside Crisp
+        if NSApp.modalWindow != nil { return }
+        if NSApp.windows.contains(where: { $0 !== panel && $0.isVisible && $0.isKeyWindow }) {
+            return
+        }
+        if !panel.isKeyWindow {
             hide()
         }
     }
