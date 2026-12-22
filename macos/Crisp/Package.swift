@@ -1,10 +1,10 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "Crisp",
     platforms: [
-        .macOS(.v14)
+        .macOS("26.0")
     ],
     products: [
         .executable(name: "Crisp", targets: ["Crisp"])
@@ -23,6 +23,7 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-L../../target/release", "-lcrisp_core"]),
                 .linkedFramework("AppKit"),
+                .linkedFramework("SwiftUI"),
                 .linkedFramework("Vision"),
                 .linkedFramework("QuickLookThumbnailing"),
                 .linkedFramework("Carbon"),

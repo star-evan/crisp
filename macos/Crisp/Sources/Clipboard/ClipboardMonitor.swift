@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 
+@MainActor
 final class ClipboardMonitor {
     static let didIngestNotification = Notification.Name("CrispClipboardMonitorDidIngest")
 
@@ -31,13 +32,23 @@ final class ClipboardMonitor {
     }
 
     func start() {
+        if (CrispCoreBridge.shared.stats()?.total_items ?? 0) == 0 {
+            captureCurrentSnapshot()
+        }
         guard timer == nil else { return }
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            self?.poll()
+            MainActor.assumeIsolated {
+                self?.poll()
+            }
         }
         t.tolerance = 0.08
         RunLoop.main.add(t, forMode: .common)
         self.timer = t
+    }
+
+    private func captureCurrentSnapshot() {
+        lastChangeCount = -1
+        poll()
     }
 
     func stop() {

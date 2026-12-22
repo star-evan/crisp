@@ -43,6 +43,7 @@ enum HotKeyPreset: String, CaseIterable {
     }
 }
 
+@MainActor
 final class GlobalHotKeyManager {
     static let shared = GlobalHotKeyManager()
 
@@ -90,8 +91,10 @@ final class GlobalHotKeyManager {
                     &hotKeyID
                 )
                 if status == noErr && hotKeyID.id == 1 {
-                    let mgr = Unmanaged<GlobalHotKeyManager>.fromOpaque(userData).takeUnretainedValue()
+                    let rawAddr = Int(bitPattern: userData)
                     DispatchQueue.main.async {
+                        guard let ptr = UnsafeMutableRawPointer(bitPattern: rawAddr) else { return }
+                        let mgr = Unmanaged<GlobalHotKeyManager>.fromOpaque(ptr).takeUnretainedValue()
                         mgr.onTrigger?()
                     }
                 }

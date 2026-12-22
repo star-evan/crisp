@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.onOpenSettings = { [weak self] in
             self?.openSettings()
         }
+        panelController.onTriggerMaccyImport = { [weak self] in
+            self?.settingsController.runMaccyImportDialog()
+        }
 
         // Optional headless/CI UI snapshot export (`Crisp --seed-demo --snapshot /path/to/preview.png`)
         if let snapIdx = args.firstIndex(of: "--snapshot"), snapIdx + 1 < args.count {

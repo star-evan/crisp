@@ -22,20 +22,20 @@ enum CrispFilterTab: UInt8, CaseIterable {
         switch self {
         case .all: return "All"
         case .images: return "Images"
-        case .text: return "Text & Code"
+        case .text: return "Text"
         case .files: return "Files"
-        case .linksColors: return "Links & Colors"
+        case .linksColors: return "Links"
         case .pinned: return "Pinned"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .all: return "square.grid.2x2"
+        case .all: return "sparkles"
         case .images: return "photo"
         case .text: return "text.alignleft"
         case .files: return "folder"
-        case .linksColors: return "paintpalette"
+        case .linksColors: return "link"
         case .pinned: return "pin.fill"
         }
     }

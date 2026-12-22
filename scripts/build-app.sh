@@ -13,7 +13,7 @@ for arg in "$@"; do
   esac
 done
 
-export MACOSX_DEPLOYMENT_TARGET="14.0"
+export MACOSX_DEPLOYMENT_TARGET="26.0"
 
 echo "==> [1/4] Building Rust crisp-core static library (MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET})..."
 cd "${ROOT_DIR}"

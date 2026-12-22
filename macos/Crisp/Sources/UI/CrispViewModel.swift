@@ -1,0 +1,159 @@
+import AppKit
+import Observation
+import SwiftUI
+
+@MainActor
+@Observable
+final class CrispViewModel {
+    var query: String = "" {
+        didSet {
+            if query != oldValue {
+                reload(preserveSelection: false)
+            }
+        }
+    }
+
+    var currentFilter: CrispFilterTab = .all {
+        didSet {
+            if currentFilter != oldValue {
+                reload(preserveSelection: false)
+            }
+        }
+    }
+
+    var items: [CrispSummary] = []
+    var selectedID: Int64? {
+        didSet {
+            if selectedID != oldValue {
+                isSecretRevealed = false
+                if let id = selectedID {
+                    selectedDetail = CrispCoreBridge.shared.getDetail(itemID: id)
+                } else {
+                    selectedDetail = nil
+                }
+            }
+        }
+    }
+
+    var selectedDetail: CrispDetail?
+    var totalMatched: Int = 0
+    var elapsedMicros: UInt64 = 0
+    var isSecretRevealed: Bool = false
+    var toastMessage: String?
+    var focusToken: Int = 0
+
+    var isPreviewVisible: Bool = (UserDefaults.standard.object(forKey: "CrispPreviewVisible") as? Bool ?? true) {
+        didSet {
+            UserDefaults.standard.set(isPreviewVisible, forKey: "CrispPreviewVisible")
+            onLayoutGeometryChanged?()
+        }
+    }
+
+    var onLayoutGeometryChanged: (() -> Void)?
+    var onPasteAction: ((CrispSummary, PasteMode) -> Void)?
+    var onCopySecondaryAction: ((CrispSummary) -> Void)?
+    var onOpenSettingsAction: (() -> Void)?
+    var onImportMaccyAction: (() -> Void)?
+
+    var selectedSummary: CrispSummary? {
+        guard let id = selectedID else { return items.first }
+        return items.first(where: { $0.id == id }) ?? items.first
+    }
+
+    var showsDualIslands: Bool {
+        !items.isEmpty && isPreviewVisible
+    }
+
+    func reload(preserveSelection: Bool) {
+        let previousID = preserveSelection ? selectedID : nil
+        let wasEmpty = items.isEmpty
+
+        let resp = CrispCoreBridge.shared.search(query: query, filter: currentFilter, limit: 150)
+        items = resp.items
+        totalMatched = resp.total_matched
+        elapsedMicros = resp.elapsed_micros
+
+        if let prev = previousID, items.contains(where: { $0.id == prev }) {
+            selectedID = prev
+            selectedDetail = CrispCoreBridge.shared.getDetail(itemID: prev)
+        } else {
+            selectedID = items.first?.id
+            if let firstID = items.first?.id {
+                selectedDetail = CrispCoreBridge.shared.getDetail(itemID: firstID)
+            } else {
+                selectedDetail = nil
+            }
+        }
+
+        if wasEmpty != items.isEmpty {
+            onLayoutGeometryChanged?()
+        }
+    }
+
+    func moveSelection(delta: Int) {
+        guard !items.isEmpty else { return }
+        let curIdx = items.firstIndex(where: { $0.id == selectedID }) ?? 0
+        let nextIdx = max(0, min(items.count - 1, curIdx + delta))
+        selectedID = items[nextIdx].id
+    }
+
+    func cycleFilter(delta: Int) {
+        let all = CrispFilterTab.allCases
+        let idx = all.firstIndex(of: currentFilter) ?? 0
+        let nextIdx = (idx + delta + all.count) % all.count
+        withAnimation(.snappy(duration: 0.22)) {
+            currentFilter = all[nextIdx]
+        }
+    }
+
+    func togglePinSelected() {
+        guard let item = selectedSummary else { return }
+        let pinned = CrispCoreBridge.shared.togglePin(itemID: item.id)
+        flashToast(pinned ? "Pinned to top" : "Unpinned")
+        reload(preserveSelection: true)
+    }
+
+    func deleteSelected() {
+        guard let item = selectedSummary else { return }
+        let oldIdx = items.firstIndex(where: { $0.id == item.id }) ?? 0
+        _ = CrispCoreBridge.shared.delete(itemID: item.id)
+        reload(preserveSelection: false)
+        if !items.isEmpty {
+            let clamped = min(oldIdx, items.count - 1)
+            selectedID = items[clamped].id
+        }
+        flashToast("Removed")
+    }
+
+    func clearUnpinned() {
+        let count = CrispCoreBridge.shared.clearUnpinned()
+        reload(preserveSelection: false)
+        flashToast("Cleared \(count) items")
+    }
+
+    func revealSelectedInFinder() {
+        guard let item = selectedSummary else { return }
+        if let path = item.file_path ?? item.image_path,
+           FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        }
+    }
+
+    func loadShowcaseSamples() {
+        DemoSeeder.seedShowcaseItems()
+        reload(preserveSelection: false)
+        flashToast("Loaded showcase items")
+    }
+
+    func flashToast(_ text: String) {
+        withAnimation(.easeOut(duration: 0.16)) {
+            toastMessage = text
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self, self.toastMessage == text else { return }
+            withAnimation(.easeIn(duration: 0.2)) {
+                self.toastMessage = nil
+            }
+        }
+    }
+}

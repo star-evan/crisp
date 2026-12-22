@@ -41,9 +41,9 @@ Reproduce locally anytime with `make bench` (`cargo run --release --example benc
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                   Native Swift / AppKit Frontend                     │
-│  • Non-activating NSPanel + Virtualized NSTableView (120Hz)          │
-│  • Adaptive Dual-Pane Inspector (Images, OCR, QuickLook, Code, HEX)  │
+│              Native macOS 26/27 Liquid Glass Frontend                │
+│  • Borderless Non-Activating NSPanel + Multi-Island Liquid Glass     │
+│  • Spotlight Capsule Header + Live Text OCR Stage (.glassEffect)     │
 │  • ImageIO Hardware Downsampler + 64-bit Perceptual dHash            │
 │  • Apple Neural Engine Vision.framework Offline OCR (zh-Hans/en-US)  │
 └──────────────────────────────┬───────────────────────────────────────┘
