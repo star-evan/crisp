@@ -108,7 +108,7 @@ struct LiquidGlassRootView: View {
                 }
             }
 
-            // Quick Popup Position Switcher (Center / At Mouse / Top-Right)
+            // Quick Popup Position Switcher (Flat single-level menu, no nested submenu)
             Menu {
                 Picker("Popup Position", selection: $vm.popupPosition) {
                     ForEach(CrispPopupPosition.allCases, id: \.rawValue) { pos in
@@ -116,6 +116,7 @@ struct LiquidGlassRootView: View {
                             .tag(pos)
                     }
                 }
+                .pickerStyle(.inline)
             } label: {
                 Image(systemName: vm.popupPosition.symbolName)
                     .font(.system(size: 13, weight: .medium))

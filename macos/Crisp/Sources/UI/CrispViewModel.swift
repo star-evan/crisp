@@ -6,8 +6,12 @@ enum CrispPopupPosition: String, CaseIterable {
     case screenCenter = "center"
     case mouseCursor = "mouse"
     case topRight = "top_right"
+    case custom = "custom"
 
     private static let defaultsKey = "CrispPopupPosition"
+    private static let customXKey = "CrispCustomAnchorLeftX"
+    private static let customTopYKey = "CrispCustomAnchorTopY"
+    private static let hasCustomKey = "CrispHasCustomAnchor"
 
     static var saved: CrispPopupPosition {
         get {
@@ -22,11 +26,30 @@ enum CrispPopupPosition: String, CaseIterable {
         }
     }
 
+    static var savedCustomTopLeft: NSPoint? {
+        get {
+            guard UserDefaults.standard.bool(forKey: hasCustomKey) else { return nil }
+            let x = UserDefaults.standard.double(forKey: customXKey)
+            let topY = UserDefaults.standard.double(forKey: customTopYKey)
+            return NSPoint(x: x, y: topY)
+        }
+        set {
+            if let pt = newValue {
+                UserDefaults.standard.set(true, forKey: hasCustomKey)
+                UserDefaults.standard.set(Double(pt.x), forKey: customXKey)
+                UserDefaults.standard.set(Double(pt.y), forKey: customTopYKey)
+            } else {
+                UserDefaults.standard.set(false, forKey: hasCustomKey)
+            }
+        }
+    }
+
     var title: String {
         switch self {
         case .screenCenter: return "Screen Center"
         case .mouseCursor: return "At Mouse Cursor"
         case .topRight: return "Top-Right Corner"
+        case .custom: return "Custom (Dragged)"
         }
     }
 
@@ -34,7 +57,8 @@ enum CrispPopupPosition: String, CaseIterable {
         switch self {
         case .screenCenter: return "viewfinder"
         case .mouseCursor: return "cursorarrow.rays"
-        case .topRight: return "menubar.arrow.up.rectangle"
+        case .topRight: return "uiwindow.split.2x1"
+        case .custom: return "hand.draw"
         }
     }
 }

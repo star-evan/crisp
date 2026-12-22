@@ -15,6 +15,7 @@ final class CrispPanelController: NSObject {
     private var hostingView: NSHostingView<LiquidGlassRootView>!
     private var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
+    private var isApplyingProgrammaticFrame = false
 
     var onOpenSettings: (() -> Void)?
     var onTriggerMaccyImport: (() -> Void)?
@@ -67,6 +68,12 @@ final class CrispPanelController: NSObject {
             name: NSApplication.didResignActiveNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePanelDidMove),
+            name: NSWindow.didMoveNotification,
+            object: panel
+        )
     }
 
     private func configurePanel() {
@@ -85,7 +92,7 @@ final class CrispPanelController: NSObject {
             self?.syncPanelFrame(repositionToAnchor: false, animated: true)
         }
         viewModel.onPopupPositionChanged = { [weak self] _ in
-            guard let self = self, self.panel.isVisible else { return }
+            guard let self = self, self.panel.isVisible, !self.isApplyingProgrammaticFrame else { return }
             self.syncPanelFrame(repositionToAnchor: true, animated: true)
         }
         viewModel.onPasteAction = { [weak self] item, mode in
@@ -162,42 +169,55 @@ final class CrispPanelController: NSObject {
     private func syncPanelFrame(repositionToAnchor: Bool, animated: Bool) {
         let size = desiredSize
         let mouseLoc = NSEvent.mouseLocation
-        let activeScreen = NSScreen.screens.first(where: { NSMouseInRect(mouseLoc, $0.frame, false) })
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
+        let mode = viewModel.popupPosition
+
+        // When using a user-dragged custom anchor, find the screen containing that saved point first
+        let customAnchor = CrispPopupPosition.savedCustomTopLeft
+        let activeScreen: NSScreen? = {
+            if mode == .custom, let pt = customAnchor,
+               let matched = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -40, dy: -40).contains(pt) }) {
+                return matched
+            }
+            return NSScreen.screens.first(where: { NSMouseInRect(mouseLoc, $0.frame, false) })
+                ?? NSScreen.main
+                ?? NSScreen.screens.first
+        }()
 
         guard let screen = activeScreen else { return }
         let visible = screen.visibleFrame
-        let mode = viewModel.popupPosition
 
         let targetOrigin: NSPoint
         if repositionToAnchor {
             switch mode {
             case .screenCenter:
                 let x = round(visible.midX - size.width / 2.0)
-                let topAnchorY = visible.minY + (visible.height * 0.80)
+                let topAnchorY = visible.minY + (visible.height * 0.82)
                 let y = round(topAnchorY - size.height)
                 targetOrigin = clampOrigin(NSPoint(x: x, y: y), size: size, within: visible)
 
             case .mouseCursor:
-                // Place near cursor tip, clamped cleanly inside the active monitor's visible frame
                 let rawX = round(mouseLoc.x - 36)
                 let rawY = round(mouseLoc.y - size.height + 22)
                 targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
 
             case .topRight:
-                // Anchor right below the Menu Bar at the top-right (or aligned to status bar item if on this screen)
-                var rawX = visible.maxX - size.width - 8
-                if let statusRect = statusItemFrameProvider?(),
-                   screen.frame.intersects(statusRect) {
-                    // Align right edge smoothly with status item or top-right margin
-                    rawX = min(visible.maxX - size.width - 8, max(visible.minX + 8, statusRect.maxX - size.width + 22))
+                // True Top-Right Corner of the active screen (accounting for 22pt transparent shadow padding so glass sits 12pt from screen edge & 10pt below menu bar)
+                let rawX = round(visible.maxX - size.width + 10)
+                let rawY = round(visible.maxY - size.height + 12)
+                targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
+
+            case .custom:
+                if let savedTopLeft = customAnchor {
+                    let rawX = round(savedTopLeft.x)
+                    let rawY = round(savedTopLeft.y - size.height)
+                    targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
+                } else {
+                    let x = round(visible.midX - size.width / 2.0)
+                    let y = round(visible.minY + (visible.height * 0.82) - size.height)
+                    targetOrigin = clampOrigin(NSPoint(x: x, y: y), size: size, within: visible)
                 }
-                let rawY = visible.maxY - size.height - 4
-                targetOrigin = clampOrigin(NSPoint(x: round(rawX), y: round(rawY)), size: size, within: visible)
             }
         } else {
-            // Preserve the mode's natural anchor corner when toggling single/dual islands (`⌘\`)
             let cur = panel.frame
             let rawOrigin: NSPoint
             switch mode {
@@ -206,7 +226,7 @@ final class CrispPanelController: NSObject {
                     x: round(cur.midX - size.width / 2.0),
                     y: round(cur.maxY - size.height)
                 )
-            case .mouseCursor:
+            case .mouseCursor, .custom:
                 rawOrigin = NSPoint(
                     x: round(cur.minX),
                     y: round(cur.maxY - size.height)
@@ -220,19 +240,24 @@ final class CrispPanelController: NSObject {
             targetOrigin = clampOrigin(rawOrigin, size: size, within: visible)
         }
 
+        isApplyingProgrammaticFrame = true
         panel.setFrame(
             NSRect(origin: targetOrigin, size: size),
             display: true,
             animate: animated
         )
+        isApplyingProgrammaticFrame = false
         panel.invalidateShadow()
     }
 
+    /// LiquidGlassRootView has a 22pt outer transparent shadow margin, so allow +/-12pt overhang
+    /// so the visible glass card can sit snugly 10-12pt from any screen corner.
     private func clampOrigin(_ origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {
-        let minX = visible.minX + 6
-        let maxX = max(minX, visible.maxX - size.width - 6)
-        let minY = visible.minY + 6
-        let maxY = max(minY, visible.maxY - size.height - 2)
+        let glassPad: CGFloat = 10
+        let minX = visible.minX - glassPad
+        let maxX = max(minX, visible.maxX - size.width + glassPad)
+        let minY = visible.minY - glassPad
+        let maxY = max(minY, visible.maxY - size.height + 12)
         return NSPoint(
             x: min(max(origin.x, minX), maxX),
             y: min(max(origin.y, minY), maxY)
@@ -497,6 +522,24 @@ final class CrispPanelController: NSObject {
     @objc private func handleClipboardIngested() {
         if panel.isVisible {
             reloadResults(preserveSelection: true)
+        }
+    }
+
+    @objc private func handlePanelDidMove() {
+        // Persist user-dragged position whenever physically dragged with the mouse
+        guard !isApplyingProgrammaticFrame,
+              panel.isVisible,
+              (NSEvent.pressedMouseButtons & 1) != 0 else {
+            return
+        }
+        let cur = panel.frame
+        CrispPopupPosition.savedCustomTopLeft = NSPoint(x: cur.minX, y: cur.maxY)
+        if viewModel.popupPosition != .custom {
+            CrispPopupPosition.saved = .custom
+            // Update viewModel without re-triggering programmatic snap
+            isApplyingProgrammaticFrame = true
+            viewModel.popupPosition = .custom
+            isApplyingProgrammaticFrame = false
         }
     }
 
