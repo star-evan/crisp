@@ -5,6 +5,7 @@ dist/
 .swiftpm/
 macos/Crisp/.build/
 macos/Crisp/Resources/AppIcon.icns
+macos/Crisp/IconPackage/tmp/
 *.app/
 *.dmg
 *.zip

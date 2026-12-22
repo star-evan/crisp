@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ctrl.onHistoryMutated = { [weak self] in
             self?.panelController.reloadResults(preserveSelection: false)
         }
+        ctrl.onPositionChanged = { [weak self] pos in
+            self?.panelController.setPopupPosition(pos)
+        }
         return ctrl
     }()
 
@@ -30,6 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panelController.onTriggerMaccyImport = { [weak self] in
             self?.settingsController.runMaccyImportDialog()
+        }
+        panelController.statusItemFrameProvider = { [weak self] in
+            guard let btn = self?.statusItem?.button, let win = btn.window else { return nil }
+            let rectInWin = btn.convert(btn.bounds, to: nil)
+            return win.convertToScreen(rectInWin)
         }
 
         // Optional headless/CI UI snapshot export (`Crisp --seed-demo --snapshot /path/to/preview.png`)
@@ -88,6 +96,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
+        // Popup Position Submenu
+        let posRoot = NSMenuItem(title: "Popup Position", action: nil, keyEquivalent: "")
+        let posSub = NSMenu()
+        let activePos = CrispPopupPosition.saved
+        for pos in CrispPopupPosition.allCases {
+            let item = NSMenuItem(title: pos.title, action: #selector(selectPopupPosition(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = pos.rawValue
+            item.state = (pos == activePos) ? .on : .off
+            item.image = NSImage(systemSymbolName: pos.symbolName, accessibilityDescription: pos.title)
+            posSub.addItem(item)
+        }
+        posRoot.submenu = posSub
+        menu.addItem(posRoot)
+
         let seedItem = NSMenuItem(title: "Load Showcase Samples", action: #selector(loadDemoSamples), keyEquivalent: "")
         seedItem.target = self
         menu.addItem(seedItem)
@@ -125,6 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         panelController.toggle()
+    }
+
+    @objc private func selectPopupPosition(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let pos = CrispPopupPosition(rawValue: raw) else { return }
+        CrispPopupPosition.saved = pos
+        panelController.setPopupPosition(pos)
+        panelController.show()
     }
 
     @objc private func loadDemoSamples() {

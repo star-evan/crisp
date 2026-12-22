@@ -18,6 +18,7 @@ final class CrispPanelController: NSObject {
 
     var onOpenSettings: (() -> Void)?
     var onTriggerMaccyImport: (() -> Void)?
+    var statusItemFrameProvider: (() -> NSRect?)?
 
     private static let dualWidth: CGFloat = 908
     private static let singleWidth: CGFloat = 600
@@ -76,7 +77,11 @@ final class CrispPanelController: NSObject {
 
     private func bindViewModel() {
         viewModel.onLayoutGeometryChanged = { [weak self] in
-            self?.syncPanelFrame(centerOnScreen: false, animated: true)
+            self?.syncPanelFrame(repositionToAnchor: false, animated: true)
+        }
+        viewModel.onPopupPositionChanged = { [weak self] _ in
+            guard let self = self, self.panel.isVisible else { return }
+            self.syncPanelFrame(repositionToAnchor: true, animated: true)
         }
         viewModel.onPasteAction = { [weak self] item, mode in
             self?.executePaste(item: item, mode: mode)
@@ -118,8 +123,9 @@ final class CrispPanelController: NSObject {
             previousApp = front
         }
 
+        viewModel.popupPosition = CrispPopupPosition.saved
         viewModel.reload(preserveSelection: false)
-        syncPanelFrame(centerOnScreen: true, animated: false)
+        syncPanelFrame(repositionToAnchor: true, animated: false)
 
         panel.makeKeyAndOrderFront(nil)
         viewModel.focusToken &+= 1
@@ -129,40 +135,95 @@ final class CrispPanelController: NSObject {
         panel.orderOut(nil)
     }
 
+    func setPopupPosition(_ position: CrispPopupPosition) {
+        viewModel.popupPosition = position
+    }
+
     func reloadResults(preserveSelection: Bool) {
         viewModel.reload(preserveSelection: preserveSelection)
         if panel.isVisible {
-            syncPanelFrame(centerOnScreen: false, animated: true)
+            syncPanelFrame(repositionToAnchor: false, animated: true)
         }
     }
 
-    private func syncPanelFrame(centerOnScreen: Bool, animated: Bool) {
+    private func syncPanelFrame(repositionToAnchor: Bool, animated: Bool) {
         let size = desiredSize
         let mouseLoc = NSEvent.mouseLocation
         let activeScreen = NSScreen.screens.first(where: { NSMouseInRect(mouseLoc, $0.frame, false) })
             ?? NSScreen.main
             ?? NSScreen.screens.first
 
-        if centerOnScreen, let screen = activeScreen {
-            let visible = screen.visibleFrame
-            let x = round(visible.midX - size.width / 2.0)
-            let topAnchorY = visible.minY + (visible.height * 0.80)
-            let y = round(topAnchorY - size.height)
-            panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true, animate: animated)
+        guard let screen = activeScreen else { return }
+        let visible = screen.visibleFrame
+        let mode = viewModel.popupPosition
+
+        let targetOrigin: NSPoint
+        if repositionToAnchor {
+            switch mode {
+            case .screenCenter:
+                let x = round(visible.midX - size.width / 2.0)
+                let topAnchorY = visible.minY + (visible.height * 0.80)
+                let y = round(topAnchorY - size.height)
+                targetOrigin = clampOrigin(NSPoint(x: x, y: y), size: size, within: visible)
+
+            case .mouseCursor:
+                // Place near cursor tip, clamped cleanly inside the active monitor's visible frame
+                let rawX = round(mouseLoc.x - 36)
+                let rawY = round(mouseLoc.y - size.height + 22)
+                targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
+
+            case .topRight:
+                // Anchor right below the Menu Bar at the top-right (or aligned to status bar item if on this screen)
+                var rawX = visible.maxX - size.width - 8
+                if let statusRect = statusItemFrameProvider?(),
+                   screen.frame.intersects(statusRect) {
+                    // Align right edge smoothly with status item or top-right margin
+                    rawX = min(visible.maxX - size.width - 8, max(visible.minX + 8, statusRect.maxX - size.width + 22))
+                }
+                let rawY = visible.maxY - size.height - 4
+                targetOrigin = clampOrigin(NSPoint(x: round(rawX), y: round(rawY)), size: size, within: visible)
+            }
         } else {
-            // Keep top-center pinned so switching between empty/single/dual islands feels anchored like Spotlight!
+            // Preserve the mode's natural anchor corner when toggling single/dual islands (`⌘\`)
             let cur = panel.frame
-            let topY = cur.maxY
-            let midX = cur.midX
-            let newRect = NSRect(
-                x: round(midX - size.width / 2.0),
-                y: round(topY - size.height),
-                width: size.width,
-                height: size.height
-            )
-            panel.setFrame(newRect, display: true, animate: animated)
+            let rawOrigin: NSPoint
+            switch mode {
+            case .screenCenter:
+                rawOrigin = NSPoint(
+                    x: round(cur.midX - size.width / 2.0),
+                    y: round(cur.maxY - size.height)
+                )
+            case .mouseCursor:
+                rawOrigin = NSPoint(
+                    x: round(cur.minX),
+                    y: round(cur.maxY - size.height)
+                )
+            case .topRight:
+                rawOrigin = NSPoint(
+                    x: round(cur.maxX - size.width),
+                    y: round(cur.maxY - size.height)
+                )
+            }
+            targetOrigin = clampOrigin(rawOrigin, size: size, within: visible)
         }
+
+        panel.setFrame(
+            NSRect(origin: targetOrigin, size: size),
+            display: true,
+            animate: animated
+        )
         panel.invalidateShadow()
+    }
+
+    private func clampOrigin(_ origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {
+        let minX = visible.minX + 6
+        let maxX = max(minX, visible.maxX - size.width - 6)
+        let minY = visible.minY + 6
+        let maxY = max(minY, visible.maxY - size.height - 2)
+        return NSPoint(
+            x: min(max(origin.x, minX), maxX),
+            y: min(max(origin.y, minY), maxY)
+        )
     }
 
     // MARK: - Keyboard Event Router

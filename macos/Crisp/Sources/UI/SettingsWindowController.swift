@@ -4,10 +4,11 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSWindowController {
     var onHistoryMutated: (() -> Void)?
+    var onPositionChanged: ((CrispPopupPosition) -> Void)?
 
     init() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 500),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -24,6 +25,9 @@ final class SettingsWindowController: NSWindowController {
             },
             onHistoryCleared: { [weak self] in
                 self?.onHistoryMutated?()
+            },
+            onPositionChanged: { [weak self] pos in
+                self?.onPositionChanged?(pos)
             }
         )
         win.contentView = NSHostingView(rootView: view)
@@ -84,8 +88,10 @@ final class SettingsWindowController: NSWindowController {
 private struct CrispSettingsView: View {
     let onImportMaccy: () -> Void
     let onHistoryCleared: () -> Void
+    let onPositionChanged: (CrispPopupPosition) -> Void
 
     @State private var selectedPreset: HotKeyPreset = GlobalHotKeyManager.shared.currentPreset
+    @State private var popupPosition: CrispPopupPosition = CrispPopupPosition.saved
     @State private var maxItems: Int = (UserDefaults.standard.object(forKey: "CrispMaxItems") as? Int ?? 5_000)
     @State private var autoPaste: Bool = (UserDefaults.standard.object(forKey: "CrispAutoPaste") as? Bool ?? true)
     @State private var axGranted: Bool = PasteService.checkAccessibility(prompt: false)
@@ -93,7 +99,7 @@ private struct CrispSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Shortcut & Paste") {
+            Section("Shortcut, Position & Paste") {
                 Picker("Global Shortcut", selection: $selectedPreset) {
                     ForEach(HotKeyPreset.allCases, id: \.rawValue) { preset in
                         Text(preset.displayLabel).tag(preset)
@@ -101,6 +107,16 @@ private struct CrispSettingsView: View {
                 }
                 .onChange(of: selectedPreset) { _, newValue in
                     GlobalHotKeyManager.shared.currentPreset = newValue
+                }
+
+                Picker("Popup Position", selection: $popupPosition) {
+                    ForEach(CrispPopupPosition.allCases, id: \.rawValue) { pos in
+                        Label(pos.title, systemImage: pos.symbolName).tag(pos)
+                    }
+                }
+                .onChange(of: popupPosition) { _, newValue in
+                    CrispPopupPosition.saved = newValue
+                    onPositionChanged(newValue)
                 }
 
                 Toggle("Paste directly into active app on Return", isOn: $autoPaste)
@@ -200,6 +216,7 @@ private struct CrispSettingsView: View {
         .formStyle(.grouped)
         .onAppear {
             axGranted = PasteService.checkAccessibility(prompt: false)
+            popupPosition = CrispPopupPosition.saved
             stats = CrispCoreBridge.shared.stats()
         }
     }

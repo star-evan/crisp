@@ -1,6 +1,12 @@
-# Crisp
+<p align="center">
+  <img src="./docs/icon.png" width="96" height="96" alt="Crisp Liquid Glass App Icon" />
+</p>
 
-[English](./README.md) | **简体中文**
+<h1 align="center">Crisp</h1>
+
+<p align="center">
+  <a href="./README.md">English</a> | <strong>简体中文</strong>
+</p>
 
 基于 **Rust 存储与模糊检索引擎** + **macOS 26/27 原生 Liquid Glass 悬浮分岛界面** 打造的极速剪贴板工具。保留了 Maccy 纯键盘肌肉记忆的速度，彻底解决了截图看不清、`file://` 路径干显、长文本腰斩省略与大规模历史检索卡顿的问题。
 
@@ -15,7 +21,8 @@
 - **`file://` 与本地媒体文件一等公民化**：无论是 Finder 复制文件还是复制 `file:///Users/.../录屏.MP4` 文本路径，自动解码为干净文件名、体积标签与 `QuickLook` 真实缩略图 / 视频首帧预览。
 - **`BLAKE3` 内容寻址 + 64-bit `dHash` 感知去重**：通过 `ImageIO` 硬件层将剪贴板笨重的原始 TIFF 截图无损转为紧凑 PNG 与 Retina 缩略图，按 `BLAKE3` 哈希去重落盘，并对 5 秒内连续重复截图做感知去重。
 - **5 万条记录亚毫秒检索**：内存热索引 + 64-bit Unicode 字符布隆过滤器 + Helix 编辑器同款 [`nucleo-matcher`](https://github.com/helix-editor/nucleo) 模糊匹配引擎 + SQLite (`WAL` + `mmap`)。
-- **一键迁移 Maccy 历史**：在偏好设置（`⌘,`）点击 `Import Maccy Database…`，即可无损导入现有 Maccy 的文本、链接、置顶与历史图片，并为导入的图片自动补齐离线 OCR 索引。
+- **三种呼出定位模式随切随用**：支持 **屏幕中央（Spotlight 式）**、**跟随鼠标光标（自动多屏边缘防裁切）**、**屏幕右上角 / 菜单栏下方** 三种弹出位置，可在搜索胶囊右侧定位菜单、菜单栏右键或偏好设置（`⌘,`）一键切换。
+- **一键迁移 Maccy 历史**：在偏好设置（`⌘,`）点击 `Import Database…`，即可无损导入现有 Maccy 的文本、链接、置顶与历史图片，并为导入的图片自动补齐离线 OCR 索引。
 
 ---
 

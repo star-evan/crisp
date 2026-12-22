@@ -9,7 +9,9 @@
     <key>CFBundleExecutable</key>
     <string>Crisp</string>
     <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
+    <string>Crisp</string>
+    <key>CFBundleIconName</key>
+    <string>Crisp</string>
     <key>CFBundleIdentifier</key>
     <string>dev.star-evan.crisp</string>
     <key>CFBundleInfoDictionaryVersion</key>

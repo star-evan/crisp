@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Crisp"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
+ICON_COMPOSER_BUNDLE="${ROOT_DIR}/macos/Crisp/IconPackage/Crisp.icon"
 UNIVERSAL=0
 
 for arg in "$@"; do
@@ -29,7 +30,7 @@ else
   cargo build --release
 fi
 
-echo "==> [2/4] Building Native Swift AppKit UI..."
+echo "==> [2/4] Building Native macOS 26/27 Liquid Glass UI..."
 cd "${ROOT_DIR}/macos/Crisp"
 if [[ "${UNIVERSAL}" -eq 1 ]]; then
   swift build -c release --arch arm64 --arch x86_64
@@ -39,19 +40,23 @@ else
   SWIFT_BIN="${ROOT_DIR}/macos/Crisp/.build/release/${APP_NAME}"
 fi
 
-echo "==> [3/4] Generating macOS AppIcon.icns..."
-ICON_PATH="${ROOT_DIR}/macos/Crisp/Resources/AppIcon.icns"
-if [[ ! -f "${ICON_PATH}" ]]; then
-  swift "${ROOT_DIR}/scripts/generate-icon.swift" "${ICON_PATH}"
-fi
-
-echo "==> [4/4] Assembling & Ad-hoc Signing ${APP_BUNDLE}..."
+echo "==> [3/4] Compiling app-icon-gen Crisp.icon bundle (Assets.car + Crisp.icns)..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
+TMP_ACTOOL="$(mktemp -d)"
+xcrun actool \
+  --compile "${APP_BUNDLE}/Contents/Resources" \
+  --platform macosx \
+  --minimum-deployment-target 26.0 \
+  --app-icon Crisp \
+  --output-partial-info-plist "${TMP_ACTOOL}/partial.plist" \
+  "${ICON_COMPOSER_BUNDLE}" >/dev/null
+rm -rf "${TMP_ACTOOL}"
+
+echo "==> [4/4] Assembling & Ad-hoc Signing ${APP_BUNDLE}..."
 cp "${SWIFT_BIN}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 cp "${ROOT_DIR}/macos/Crisp/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
-cp "${ICON_PATH}" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
 codesign --force --deep --sign - "${APP_BUNDLE}"

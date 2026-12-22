@@ -2,6 +2,43 @@ import AppKit
 import Observation
 import SwiftUI
 
+enum CrispPopupPosition: String, CaseIterable {
+    case screenCenter = "center"
+    case mouseCursor = "mouse"
+    case topRight = "top_right"
+
+    private static let defaultsKey = "CrispPopupPosition"
+
+    static var saved: CrispPopupPosition {
+        get {
+            if let raw = UserDefaults.standard.string(forKey: defaultsKey),
+               let mode = CrispPopupPosition(rawValue: raw) {
+                return mode
+            }
+            return .screenCenter
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .screenCenter: return "Screen Center"
+        case .mouseCursor: return "At Mouse Cursor"
+        case .topRight: return "Top-Right Corner"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .screenCenter: return "viewfinder"
+        case .mouseCursor: return "cursorarrow.rays"
+        case .topRight: return "menubar.arrow.up.rectangle"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class CrispViewModel {
@@ -49,7 +86,15 @@ final class CrispViewModel {
         }
     }
 
+    var popupPosition: CrispPopupPosition = CrispPopupPosition.saved {
+        didSet {
+            CrispPopupPosition.saved = popupPosition
+            onPopupPositionChanged?(popupPosition)
+        }
+    }
+
     var onLayoutGeometryChanged: (() -> Void)?
+    var onPopupPositionChanged: ((CrispPopupPosition) -> Void)?
     var onPasteAction: ((CrispSummary, PasteMode) -> Void)?
     var onCopySecondaryAction: ((CrispSummary) -> Void)?
     var onOpenSettingsAction: (() -> Void)?

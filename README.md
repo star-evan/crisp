@@ -1,6 +1,12 @@
-# Crisp
+<p align="center">
+  <img src="./docs/icon.png" width="96" height="96" alt="Crisp Liquid Glass App Icon" />
+</p>
 
-**English** | [简体中文](./README.zh-CN.md)
+<h1 align="center">Crisp</h1>
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 A keyboard-first macOS clipboard manager built with a **Rust storage & fuzzy search core** and a **pure native Swift AppKit UI** — designed for developers and designers who love Maccy's speed, but actually copy screenshots, media files, code snippets, and credentials all day.
 
@@ -17,6 +23,7 @@ Maccy is fast for short single-line strings, but breaks down once your clipboard
 - **`file://` paths & media are first-class citizens**: Copying files in Finder or `file:///Users/.../Recording.MP4` strings automatically resolves into clean filenames, byte sizes, and live `QuickLookThumbnailing` previews.
 - **Zero-bloat storage (`BLAKE3` CAS + Perceptual `dHash`)**: Uncompressed macOS TIFF screenshots are hardware-transcoded via `ImageIO` into compact PNGs + Retina JPEG thumbnails, content-addressed by `BLAKE3`, and deduplicated against rapid consecutive duplicate captures via 64-bit perceptual `dHash`.
 - **Sub-millisecond search across 50,000 items**: Powered by a 64-bit Unicode character bloom filter + [`nucleo-matcher`](https://github.com/helix-editor/nucleo) (the fuzzy matcher behind the Helix editor) over an in-memory hot index backed by SQLite (`WAL` + `mmap`).
+- **Three instant popup positioning modes**: Switch on the fly between **Screen Center** (Spotlight style), **At Mouse Cursor** (inline Maccy style with multi-monitor edge clamping), and **Top-Right Corner** (anchored cleanly beneath the macOS Menu Bar) right from the floating search capsule, Menu Bar, or `⌘,` Settings.
 - **One-click migration from Maccy**: Import your existing Maccy `Storage.sqlite` history (texts, links, pins, copy counts, and images) directly from Preferences (`⌘,`).
 
 ---

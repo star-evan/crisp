@@ -108,6 +108,25 @@ struct LiquidGlassRootView: View {
                 }
             }
 
+            // Quick Popup Position Switcher (Center / At Mouse / Top-Right)
+            Menu {
+                Picker("Popup Position", selection: $vm.popupPosition) {
+                    ForEach(CrispPopupPosition.allCases, id: \.rawValue) { pos in
+                        Label(pos.title, systemImage: pos.symbolName)
+                            .tag(pos)
+                    }
+                }
+            } label: {
+                Image(systemName: vm.popupPosition.symbolName)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Popup Position: \(vm.popupPosition.title)")
+
             if !vm.items.isEmpty {
                 Button {
                     withAnimation(.snappy(duration: 0.24)) {
