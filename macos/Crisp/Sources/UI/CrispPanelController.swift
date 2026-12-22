@@ -386,8 +386,8 @@ final class CrispPanelController: NSObject {
             return true
         }
 
-        // Shift + Cmd + C -> Copy Live Text (OCR) or File Path
-        if mods == [.command, .shift] && keyCode == kVK_ANSI_C {
+        // Option + Cmd + C -> Copy Live Text (OCR) or File Path (avoids clashing with Shift+Cmd+C global hotkey!)
+        if mods == [.command, .option] && keyCode == kVK_ANSI_C {
             if let item = viewModel.selectedSummary {
                 executeCopySecondary(item: item)
             }

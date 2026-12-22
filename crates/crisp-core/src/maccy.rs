@@ -92,9 +92,27 @@ pub fn import_from_maccy(engine: &CrispEngine, sqlite_path: &Path) -> Result<Imp
     }
 
     {
-        let mut content_stmt = maccy_conn.prepare(
-            "SELECT ZITEM, COALESCE(ZTYPE, ''), ZVALUE FROM ZHISTORYITEMCONTENT WHERE ZITEM IS NOT NULL",
-        )?;
+        // Detect foreign-key column name in ZHISTORYITEMCONTENT (CoreData `ZITEM` vs SwiftData `ZITEM`/`ZHISTORYITEM`)
+        let mut fk_col = "ZITEM".to_string();
+        if let Ok(mut pragma_stmt) = maccy_conn.prepare("PRAGMA table_info(ZHISTORYITEMCONTENT)") {
+            if let Ok(cols) = pragma_stmt.query_map([], |r| r.get::<_, String>(1)) {
+                let col_names: Vec<String> = cols.flatten().collect();
+                if !col_names.iter().any(|c| c.eq_ignore_ascii_case("ZITEM")) {
+                    if let Some(alt) = col_names
+                        .iter()
+                        .find(|c| c.eq_ignore_ascii_case("ZHISTORYITEM") || c.eq_ignore_ascii_case("Z1ITEM"))
+                    {
+                        fk_col = alt.clone();
+                    }
+                }
+            }
+        }
+
+        let sql = format!(
+            "SELECT {fk}, COALESCE(ZTYPE, ''), ZVALUE FROM ZHISTORYITEMCONTENT WHERE {fk} IS NOT NULL",
+            fk = fk_col
+        );
+        let mut content_stmt = maccy_conn.prepare(&sql)?;
         let rows = content_stmt.query_map([], |row| {
             let item_pk: i64 = row.get(0)?;
             let uti: String = row.get(1)?;

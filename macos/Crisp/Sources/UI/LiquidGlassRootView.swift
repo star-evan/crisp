@@ -297,7 +297,7 @@ struct LiquidGlassRootView: View {
                 } else {
                     KeycapHint(keys: "↵", label: "Paste")
                     KeycapHint(keys: "⌘D", label: "Pin")
-                    KeycapHint(keys: "⇧⌘C", label: "OCR")
+                    KeycapHint(keys: "⌥⌘C", label: "OCR")
                     KeycapHint(keys: "⌘,", label: "Prefs")
                 }
                 Spacer()
@@ -445,7 +445,7 @@ struct LiquidGlassRootView: View {
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text("⇧⌘C")
+                            Text("⌥⌘C")
                                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.tertiary)
                         }
@@ -823,7 +823,7 @@ private struct FileInspectorStage: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Copy Path ⇧⌘C", action: onCopyPath)
+                    Button("Copy Path ⌥⌘C", action: onCopyPath)
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                         .controlSize(.small)

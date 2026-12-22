@@ -56,7 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         GlobalHotKeyManager.shared.install()
 
-        if args.contains("--show") {
+        if args.contains("--import-maccy") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                self?.settingsController.runMaccyImportDialog(autoTryDefaultPathsFirst: true)
+                self?.panelController.show()
+            }
+        } else if args.contains("--show") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                 self?.panelController.show()
             }
