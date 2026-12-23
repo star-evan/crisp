@@ -88,12 +88,12 @@ final class CrispViewModel {
         didSet {
             if selectedID != oldValue {
                 isSecretRevealed = false
-                imageZoomScale = 1.0
                 if let id = selectedID {
                     selectedDetail = CrispCoreBridge.shared.getDetail(itemID: id)
                 } else {
                     selectedDetail = nil
                 }
+                onSelectionChanged?()
             }
         }
     }
@@ -102,8 +102,6 @@ final class CrispViewModel {
     var totalMatched: Int = 0
     var elapsedMicros: UInt64 = 0
     var isSecretRevealed: Bool = false
-    var isQuickLookZoomed: Bool = false
-    var imageZoomScale: CGFloat = 1.0
     var isNavigatingList: Bool = false
     var toastMessage: String?
     var focusToken: Int = 0
@@ -124,7 +122,8 @@ final class CrispViewModel {
 
     var onLayoutGeometryChanged: (() -> Void)?
     var onPopupPositionChanged: ((CrispPopupPosition) -> Void)?
-    var onZoomStateChanged: ((Bool) -> Void)?
+    var onToggleQuickLookRequested: (() -> Void)?
+    var onSelectionChanged: (() -> Void)?
     var onPasteAction: ((CrispSummary, PasteMode) -> Void)?
     var onCopySecondaryAction: ((CrispSummary) -> Void)?
     var onOpenSettingsAction: (() -> Void)?
@@ -180,22 +179,10 @@ final class CrispViewModel {
     }
 
     func toggleQuickLookZoom() {
-        if isQuickLookZoomed {
-            isQuickLookZoomed = false
-            imageZoomScale = 1.0
-            onZoomStateChanged?(false)
-        } else if selectedDetail != nil {
-            isQuickLookZoomed = true
-            imageZoomScale = 1.0
-            onZoomStateChanged?(true)
-        }
+        onToggleQuickLookRequested?()
     }
 
     func resetTransientStateOnOpen() {
-        if isQuickLookZoomed {
-            isQuickLookZoomed = false
-        }
-        imageZoomScale = 1.0
         isNavigatingList = false
     }
 

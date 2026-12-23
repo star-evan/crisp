@@ -1,14 +1,49 @@
 import AppKit
 import Carbon
+import Quartz
 import SwiftUI
 
+final class CrispQLPreviewItem: NSObject, QLPreviewItem, @unchecked Sendable {
+    let fileURL: URL
+    let itemTitle: String
+
+    init(fileURL: URL, itemTitle: String) {
+        self.fileURL = fileURL
+        self.itemTitle = itemTitle
+        super.init()
+    }
+
+    var previewItemURL: URL! { fileURL }
+    var previewItemTitle: String! { itemTitle }
+}
+
 final class CrispPanel: NSPanel {
+    weak var qlController: CrispPanelController?
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = qlController
+            panel.delegate = qlController
+        }
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
+    }
 }
 
 @MainActor
-final class CrispPanelController: NSObject {
+final class CrispPanelController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     let panel: CrispPanel
     let viewModel = CrispViewModel()
     private let monitor: ClipboardMonitor
@@ -16,7 +51,7 @@ final class CrispPanelController: NSObject {
     private var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
     private var isApplyingProgrammaticFrame = false
-    private var savedPreZoomFrame: NSRect?
+    private var activeQLItem: CrispQLPreviewItem?
 
     var onOpenSettings: (() -> Void)?
     var onTriggerMaccyImport: (() -> Void)?
@@ -25,7 +60,6 @@ final class CrispPanelController: NSObject {
     private static let dualWidth: CGFloat = 908
     private static let singleWidth: CGFloat = 600
     private static let fullHeight: CGFloat = 576
-    private static let emptyHeight: CGFloat = 322
 
     init(monitor: ClipboardMonitor) {
         self.monitor = monitor
@@ -36,6 +70,7 @@ final class CrispPanelController: NSObject {
             defer: false
         )
         super.init()
+        self.panel.qlController = self
 
         configurePanel()
         bindViewModel()
@@ -59,13 +94,7 @@ final class CrispPanelController: NSObject {
         )
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handlePanelResignedKey),
-            name: NSWindow.didResignKeyNotification,
-            object: panel
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handlePanelResignedKey),
+            selector: #selector(handleAppResignedActive),
             name: NSApplication.didResignActiveNotification,
             object: nil
         )
@@ -81,8 +110,8 @@ final class CrispPanelController: NSObject {
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovableByWindowBackground = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -97,8 +126,11 @@ final class CrispPanelController: NSObject {
             guard let self = self, self.panel.isVisible, !self.isApplyingProgrammaticFrame else { return }
             self.syncPanelFrame(repositionToAnchor: true, animated: true)
         }
-        viewModel.onZoomStateChanged = { [weak self] zoomed in
-            self?.applyZoomWindowTransition(zoomed: zoomed)
+        viewModel.onToggleQuickLookRequested = { [weak self] in
+            self?.toggleSystemQuickLook()
+        }
+        viewModel.onSelectionChanged = { [weak self] in
+            self?.refreshSystemQuickLookIfVisible()
         }
         viewModel.onPasteAction = { [weak self] item, mode in
             self?.executePaste(item: item, mode: mode)
@@ -125,7 +157,7 @@ final class CrispPanelController: NSObject {
     // MARK: - Show / Hide / Toggle
 
     func toggle() {
-        if panel.isVisible && NSApp.isActive && panel.isKeyWindow {
+        if panel.isVisible && NSApp.isActive {
             hide()
             if let prev = previousApp, !prev.isTerminated {
                 prev.activate()
@@ -141,60 +173,25 @@ final class CrispPanelController: NSObject {
             previousApp = front
         }
 
-        savedPreZoomFrame = nil
         viewModel.resetTransientStateOnOpen()
         viewModel.popupPosition = CrispPopupPosition.saved
         viewModel.reload(preserveSelection: false)
         syncPanelFrame(repositionToAnchor: true, animated: false)
 
         NSApp.activate(ignoringOtherApps: true)
+        panel.makeMain()
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
         DispatchQueue.main.async { [weak self] in
+            self?.panel.makeMain()
             self?.panel.makeKey()
             self?.viewModel.focusToken &+= 1
         }
     }
 
     func hide() {
-        savedPreZoomFrame = nil
-        if viewModel.isQuickLookZoomed {
-            viewModel.isQuickLookZoomed = false
-        }
+        closeSystemQuickLookIfVisible()
         panel.orderOut(nil)
-    }
-
-    private func applyZoomWindowTransition(zoomed: Bool) {
-        if zoomed {
-            savedPreZoomFrame = panel.frame
-            panel.makeFirstResponder(nil)
-
-            let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
-            guard let visible = screen?.visibleFrame else { return }
-            let targetW = min(1240, round(visible.width * 0.84))
-            let targetH = min(840, round(visible.height * 0.85))
-            let focusRect = NSRect(
-                x: round(visible.midX - targetW / 2.0),
-                y: round(visible.midY - targetH / 2.0),
-                width: targetW,
-                height: targetH
-            )
-            isApplyingProgrammaticFrame = true
-            panel.setFrame(focusRect, display: true, animate: false)
-            isApplyingProgrammaticFrame = false
-        } else {
-            isApplyingProgrammaticFrame = true
-            if let restore = savedPreZoomFrame {
-                panel.setFrame(restore, display: true, animate: false)
-                savedPreZoomFrame = nil
-            } else {
-                syncPanelFrame(repositionToAnchor: false, animated: false)
-            }
-            isApplyingProgrammaticFrame = false
-            DispatchQueue.main.async { [weak self] in
-                self?.viewModel.focusToken &+= 1
-            }
-        }
     }
 
     func setPopupPosition(_ position: CrispPopupPosition) {
@@ -205,12 +202,206 @@ final class CrispPanelController: NSObject {
         viewModel.reload(preserveSelection: preserveSelection)
     }
 
+    // MARK: - Native macOS Finder Quick Look (`QLPreviewPanel.shared()`)
+
+    private var isSystemQuickLookVisible: Bool {
+        QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible
+    }
+
+    func toggleSystemQuickLook() {
+        if isSystemQuickLookVisible {
+            closeSystemQuickLookIfVisible()
+            panel.makeKey()
+            return
+        }
+
+        guard let detail = viewModel.selectedDetail,
+              let qlItem = prepareQLPreviewItem(for: detail) else {
+            return
+        }
+        activeQLItem = qlItem
+        panel.makeMain()
+
+        guard let ql = QLPreviewPanel.shared() else { return }
+        ql.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        ql.updateController()
+        ql.dataSource = self
+        ql.delegate = self
+        ql.reloadData()
+        ql.makeKeyAndOrderFront(nil)
+    }
+
+    private func refreshSystemQuickLookIfVisible() {
+        guard isSystemQuickLookVisible,
+              let detail = viewModel.selectedDetail,
+              let qlItem = prepareQLPreviewItem(for: detail),
+              let ql = QLPreviewPanel.shared() else {
+            return
+        }
+        activeQLItem = qlItem
+        ql.reloadData()
+        ql.refreshCurrentPreviewItem()
+    }
+
+    private func closeSystemQuickLookIfVisible() {
+        if isSystemQuickLookVisible {
+            QLPreviewPanel.shared()?.orderOut(nil)
+        }
+    }
+
+    private func prepareQLPreviewItem(for detail: CrispDetail) -> CrispQLPreviewItem? {
+        let item = detail.summary
+        switch item.kind {
+        case .image:
+            if let path = item.image_path ?? item.thumb_path,
+               FileManager.default.fileExists(atPath: path) {
+                return CrispQLPreviewItem(fileURL: URL(fileURLWithPath: path), itemTitle: item.title)
+            }
+            return nil
+
+        case .file:
+            if let path = item.file_path,
+               FileManager.default.fileExists(atPath: path) {
+                return CrispQLPreviewItem(fileURL: URL(fileURLWithPath: path), itemTitle: item.title)
+            }
+            return writeTempTextPreview(id: item.id, text: item.file_path ?? item.title, ext: "txt", title: item.title)
+
+        case .color:
+            if let url = writeTempColorSwatchPNG(item: item) {
+                return CrispQLPreviewItem(fileURL: url, itemTitle: "\(item.title) (\(item.subtitle))")
+            }
+            return writeTempTextPreview(id: item.id, text: "\(item.title)\n\(item.subtitle)", ext: "txt", title: item.title)
+
+        case .code, .text, .link:
+            let content = (item.is_sensitive && !viewModel.isSecretRevealed)
+                ? "\(item.preview_lines.first ?? "••••••••••••")\n\n[Sensitive credential masked. Press ⌘E in Crisp to reveal.]"
+                : detail.full_text
+            let ext = (item.kind == .code && item.badge == "HTML") ? "txt" : Self.qlExtension(for: item)
+            return writeTempTextPreview(id: item.id, text: content, ext: ext, title: item.title)
+        }
+    }
+
+    private static func qlExtension(for item: CrispSummary) -> String {
+        guard item.kind == .code else { return "txt" }
+        switch item.badge {
+        case "JSON": return "json"
+        case "Swift": return "swift"
+        case "Python": return "py"
+        case "Shell": return "sh"
+        case "SQL": return "sql"
+        default: return "txt"
+        }
+    }
+
+    private func ensureQLTempDir() -> URL? {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("CrispQuickLook", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return dir
+    }
+
+    private func writeTempTextPreview(id: Int64, text: String, ext: String, title: String) -> CrispQLPreviewItem? {
+        guard let dir = ensureQLTempDir() else { return nil }
+        let fileURL = dir.appendingPathComponent("CrispItem_\(id).\(ext)")
+        do {
+            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+            return CrispQLPreviewItem(fileURL: fileURL, itemTitle: title)
+        } catch {
+            return nil
+        }
+    }
+
+    private func writeTempColorSwatchPNG(item: CrispSummary) -> URL? {
+        guard let dir = ensureQLTempDir() else { return nil }
+        let url = dir.appendingPathComponent("CrispColor_\(item.id).png")
+        let size = NSSize(width: 640, height: 420)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(size.width),
+            pixelsHigh: Int(size.height),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return nil }
+
+        NSGraphicsContext.saveGraphicsState()
+        if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = ctx
+            let color = item.color_rgba.map(NSColor.fromRGBA) ?? .controlAccentColor
+            color.setFill()
+            NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
+        try? png.write(to: url)
+        return url
+    }
+
+    // MARK: - QLPreviewPanelDataSource & QLPreviewPanelDelegate
+
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated {
+            activeQLItem == nil ? 0 : 1
+        }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        MainActor.assumeIsolated {
+            activeQLItem
+        }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: (any QLPreviewItem)!) -> NSRect {
+        MainActor.assumeIsolated {
+            let f = self.panel.frame
+            if viewModel.isPreviewVisible {
+                // Spring zoom directly out of the right-hand preview stage
+                return NSRect(
+                    x: f.minX + 440,
+                    y: f.minY + 120,
+                    width: max(120, f.width - 480),
+                    height: max(120, f.height - 220)
+                )
+            } else {
+                return NSRect(
+                    x: f.midX - 90,
+                    y: f.midY - 60,
+                    width: 180,
+                    height: 120
+                )
+            }
+        }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard let event = event, event.type == .keyDown else { return false }
+        let keyCode = Int(event.keyCode)
+        let modsRaw = event.modifierFlags.rawValue
+        return MainActor.assumeIsolated {
+            let mods = NSEvent.ModifierFlags(rawValue: modsRaw).intersection([.command, .option, .control, .shift])
+            if keyCode == kVK_DownArrow && mods.isEmpty {
+                viewModel.moveSelection(delta: 1)
+                return true
+            }
+            if keyCode == kVK_UpArrow && mods.isEmpty {
+                viewModel.moveSelection(delta: -1)
+                return true
+            }
+            return false
+        }
+    }
+
+    // MARK: - Positioning
+
     private func syncPanelFrame(repositionToAnchor: Bool, animated: Bool) {
         let size = desiredSize
         let mouseLoc = NSEvent.mouseLocation
         let mode = viewModel.popupPosition
 
-        // When using a user-dragged custom anchor, find the screen containing that saved point first
         let customAnchor = CrispPopupPosition.savedCustomTopLeft
         let activeScreen: NSScreen? = {
             if mode == .custom, let pt = customAnchor,
@@ -240,7 +431,6 @@ final class CrispPanelController: NSObject {
                 targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
 
             case .topRight:
-                // True Top-Right Corner of the active screen (accounting for 22pt transparent shadow padding so glass sits 12pt from screen edge & 10pt below menu bar)
                 let rawX = round(visible.maxX - size.width + 10)
                 let rawY = round(visible.maxY - size.height + 12)
                 targetOrigin = clampOrigin(NSPoint(x: rawX, y: rawY), size: size, within: visible)
@@ -289,8 +479,6 @@ final class CrispPanelController: NSObject {
         panel.invalidateShadow()
     }
 
-    /// LiquidGlassRootView has a 22pt outer transparent shadow margin, so allow +/-12pt overhang
-    /// so the visible glass card can sit snugly 10-12pt from any screen corner.
     private func clampOrigin(_ origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {
         let glassPad: CGFloat = 10
         let minX = visible.minX - glassPad
@@ -308,8 +496,10 @@ final class CrispPanelController: NSObject {
     private func installKeyboardMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, self.panel.isVisible else { return event }
-            let anotherCrispWindowIsKey = NSApp.windows.contains(where: { $0 !== self.panel && $0.isVisible && $0.isKeyWindow })
-            guard !anotherCrispWindowIsKey && NSApp.modalWindow == nil else { return event }
+            let settingsWindowIsKey = NSApp.windows.contains(where: {
+                $0 !== self.panel && !(QLPreviewPanel.sharedPreviewPanelExists() && $0 === QLPreviewPanel.shared()) && $0.isVisible && $0.isKeyWindow
+            })
+            guard !settingsWindowIsKey && NSApp.modalWindow == nil else { return event }
             if self.handleKeyEvent(event) {
                 return nil
             }
@@ -325,47 +515,35 @@ final class CrispPanelController: NSObject {
     }
 
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
-        // Strip .numericPad, .function (always set on macOS arrow keys!), and .capsLock!
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let keyCode = Int(event.keyCode)
-
-        // Let Chinese/CJK IME candidate bar handle arrow/enter/esc while actively composing pinyin
         let composing = isComposingMarkedText
 
-        // Dedicated Quick Look Focus Zoom keyboard shortcuts
-        if viewModel.isQuickLookZoomed {
-            if keyCode == kVK_Space && (mods.isEmpty || mods == .shift) {
-                viewModel.toggleQuickLookZoom()
+        // When genuine macOS QLPreviewPanel is open:
+        if isSystemQuickLookVisible {
+            if (keyCode == kVK_Space || keyCode == kVK_Escape) && (mods.isEmpty || mods == .shift) {
+                closeSystemQuickLookIfVisible()
+                panel.makeKey()
                 return true
             }
-            if keyCode == kVK_Escape && mods.isEmpty {
-                viewModel.toggleQuickLookZoom()
-                return true
-            }
-            if (keyCode == kVK_DownArrow || keyCode == kVK_RightArrow) && mods.isEmpty {
+            if keyCode == kVK_DownArrow && mods.isEmpty {
                 viewModel.moveSelection(delta: 1)
                 return true
             }
-            if (keyCode == kVK_UpArrow || keyCode == kVK_LeftArrow) && mods.isEmpty {
+            if keyCode == kVK_UpArrow && mods.isEmpty {
                 viewModel.moveSelection(delta: -1)
                 return true
             }
-            if (keyCode == kVK_ANSI_Equal || keyCode == kVK_ANSI_KeypadPlus) && (mods.isEmpty || mods == .command || mods == .shift) {
-                viewModel.imageZoomScale = min(4.0, viewModel.imageZoomScale + 0.5)
-                return true
-            }
-            if (keyCode == kVK_ANSI_Minus || keyCode == kVK_ANSI_KeypadMinus) && (mods.isEmpty || mods == .command) {
-                viewModel.imageZoomScale = max(1.0, viewModel.imageZoomScale - 0.5)
-                return true
-            }
-            if (keyCode == kVK_ANSI_0 || keyCode == kVK_ANSI_Keypad0) && (mods.isEmpty || mods == .command) {
-                viewModel.imageZoomScale = 1.0
+            if (keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter) && (mods.isEmpty || mods == .shift) {
+                if let item = viewModel.selectedSummary {
+                    executePaste(item: item, mode: mods.contains(.shift) ? .plainTextOnly : .standard)
+                }
                 return true
             }
         } else if !composing && keyCode == kVK_Space {
-            // Space opens Quick Look Focus Zoom when query is empty, after arrow/click list selection, or with Shift+Space
+            // Space triggers native macOS QLPreviewPanel when search is empty, after arrow/click selection, or with Shift+Space
             if mods == .shift || (mods.isEmpty && (viewModel.query.isEmpty || viewModel.isNavigatingList)) {
-                viewModel.toggleQuickLookZoom()
+                toggleSystemQuickLook()
                 return true
             }
         }
@@ -445,7 +623,7 @@ final class CrispPanelController: NSObject {
             return true
         }
 
-        // Cmd + 1...9 -> Hardware keycode quick paste (works even under Chinese Pinyin IME!)
+        // Cmd + 1...9 -> Hardware keycode quick paste
         if mods == .command, let digit = Self.digitForKeyCode(keyCode) {
             let idx = digit - 1
             if idx < viewModel.items.count {
@@ -471,6 +649,7 @@ final class CrispPanelController: NSObject {
         // Cmd + E -> Reveal masked secret
         if mods == .command && keyCode == kVK_ANSI_E {
             viewModel.isSecretRevealed.toggle()
+            refreshSystemQuickLookIfVisible()
             return true
         }
 
@@ -486,7 +665,7 @@ final class CrispPanelController: NSObject {
             return true
         }
 
-        // Option + Cmd + C -> Copy Live Text (OCR) or File Path (avoids clashing with Shift+Cmd+C global hotkey!)
+        // Option + Cmd + C -> Copy Live Text (OCR) or File Path
         if mods == [.command, .option] && keyCode == kVK_ANSI_C {
             if let item = viewModel.selectedSummary {
                 executeCopySecondary(item: item)
@@ -494,7 +673,7 @@ final class CrispPanelController: NSObject {
             return true
         }
 
-        // Cmd + Delete (or Forward Delete) -> Delete selected item
+        // Cmd + Delete -> Delete selected item
         if mods == .command && (keyCode == kVK_Delete || keyCode == kVK_ForwardDelete) {
             viewModel.deleteSelected()
             return true
@@ -601,9 +780,7 @@ final class CrispPanelController: NSObject {
     }
 
     @objc private func handlePanelDidMove() {
-        // Persist user-dragged position whenever physically dragged with the mouse (only in normal unzoomed state)
         guard !isApplyingProgrammaticFrame,
-              !viewModel.isQuickLookZoomed,
               panel.isVisible,
               (NSEvent.pressedMouseButtons & 1) != 0 else {
             return
@@ -612,21 +789,14 @@ final class CrispPanelController: NSObject {
         CrispPopupPosition.savedCustomTopLeft = NSPoint(x: cur.minX, y: cur.maxY)
         if viewModel.popupPosition != .custom {
             CrispPopupPosition.saved = .custom
-            // Update viewModel without re-triggering programmatic snap
             isApplyingProgrammaticFrame = true
             viewModel.popupPosition = .custom
             isApplyingProgrammaticFrame = false
         }
     }
 
-    @objc private func handlePanelResignedKey() {
-        // Don't hide if Settings window or a modal NSOpenPanel is open inside Crisp
+    @objc private func handleAppResignedActive() {
         if NSApp.modalWindow != nil { return }
-        if NSApp.windows.contains(where: { $0 !== panel && $0.isVisible && $0.isKeyWindow }) {
-            return
-        }
-        if !panel.isKeyWindow {
-            hide()
-        }
+        hide()
     }
 }
