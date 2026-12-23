@@ -251,7 +251,10 @@ struct LiquidGlassRootView: View {
                                 LiquidClipboardRow(
                                     item: item,
                                     rowIndex: index,
-                                    isSelected: item.id == vm.selectedSummary?.id
+                                    isSelected: item.id == vm.selectedSummary?.id,
+                                    onDelete: {
+                                        vm.deleteItem(id: item.id)
+                                    }
                                 )
                                 .id(item.id)
                                 .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
@@ -372,6 +375,17 @@ struct LiquidGlassRootView: View {
                 .buttonBorderShape(.circle)
                 .controlSize(.small)
                 .help(item.is_pinned ? "Unpin (⌘D)" : "Pin (⌘D)")
+
+                Button {
+                    vm.deleteItem(id: item.id)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.small)
+                .help("Delete Item (⌘⌫)")
 
                 if item.kind == .file {
                     Button("Finder") {
@@ -549,8 +563,11 @@ private struct LiquidClipboardRow: View {
     let item: CrispSummary
     let rowIndex: Int
     let isSelected: Bool
+    var onDelete: (() -> Void)? = nil
 
     @State private var quickLookImage: NSImage?
+    @State private var isHovered = false
+    @State private var isDeleteHovered = false
 
     var body: some View {
         HStack(spacing: 11) {
@@ -583,20 +600,37 @@ private struct LiquidClipboardRow: View {
             Spacer(minLength: 4)
 
             VStack(alignment: .trailing, spacing: 6) {
-                if rowIndex < 9 {
+                if isHovered, let onDelete = onDelete {
+                    Button(action: onDelete) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(isDeleteHovered ? Color.red : .primary.opacity(0.75))
+                            .frame(width: 22, height: 20)
+                            .background(
+                                Capsule()
+                                    .fill(isDeleteHovered ? Color.red.opacity(0.18) : Color.primary.opacity(0.10))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { isDeleteHovered = $0 }
+                    .help("Remove item")
+                } else if rowIndex < 9 {
                     Text("⌘\(rowIndex + 1)")
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(isSelected ? .primary : .secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .frame(minWidth: 22, minHeight: 20)
+                        .padding(.horizontal, 5)
                         .background(
                             Capsule()
                                 .fill(Color.primary.opacity(isSelected ? 0.12 : 0.05))
                         )
+                } else {
+                    Color.clear.frame(width: 22, height: 20)
                 }
 
                 let pillText = item.is_sensitive ? "Secret" : item.badge
-                if !pillText.isEmpty && item.kind != .image {
+                let hideSingleLineCharCount = (item.kind == .text && !item.is_sensitive && item.line_count <= 1)
+                if !pillText.isEmpty && item.kind != .image && !hideSingleLineCharCount {
                     Text(pillText)
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -619,6 +653,15 @@ private struct LiquidClipboardRow: View {
                         RoundedRectangle(cornerRadius: 17, style: .continuous)
                             .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 0.9)
                     )
+            } else if isHovered {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            }
+        }
+        .onHover { hovering in
+            isHovered = hovering
+            if !hovering {
+                isDeleteHovered = false
             }
         }
         .task(id: item.id) {

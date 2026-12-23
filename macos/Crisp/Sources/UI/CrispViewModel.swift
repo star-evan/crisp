@@ -188,10 +188,15 @@ final class CrispViewModel {
 
     func deleteSelected() {
         guard let item = selectedSummary else { return }
-        let oldIdx = items.firstIndex(where: { $0.id == item.id }) ?? 0
-        _ = CrispCoreBridge.shared.delete(itemID: item.id)
-        reload(preserveSelection: false)
-        if !items.isEmpty {
+        deleteItem(id: item.id)
+    }
+
+    func deleteItem(id: Int64) {
+        let wasSelected = (selectedSummary?.id == id)
+        let oldIdx = items.firstIndex(where: { $0.id == id }) ?? 0
+        _ = CrispCoreBridge.shared.delete(itemID: id)
+        reload(preserveSelection: !wasSelected)
+        if wasSelected && !items.isEmpty {
             let clamped = min(oldIdx, items.count - 1)
             selectedID = items[clamped].id
         }

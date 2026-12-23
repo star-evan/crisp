@@ -79,6 +79,7 @@ final class CrispPanelController: NSObject {
     private func configurePanel() {
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
+        panel.acceptsMouseMovedEvents = true
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isMovableByWindowBackground = true
