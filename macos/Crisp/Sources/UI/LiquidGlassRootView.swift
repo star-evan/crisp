@@ -9,29 +9,33 @@ struct LiquidGlassRootView: View {
 
     var body: some View {
         GlassEffectContainer(spacing: 0) {
-            VStack(spacing: 12) {
-                topSearchCapsule
+            if vm.isQuickLookZoomed, let detail = vm.selectedDetail {
+                QuickLookFocusView(vm: vm, detail: detail)
+            } else {
+                VStack(spacing: 12) {
+                    topSearchCapsule
 
-                if vm.items.isEmpty {
-                    emptyStateIsland
-                } else {
-                    HStack(alignment: .top, spacing: 12) {
-                        streamIsland
-                            .frame(width: vm.isPreviewVisible ? 390 : 556)
+                    if vm.items.isEmpty {
+                        emptyStateIsland
+                    } else {
+                        HStack(alignment: .top, spacing: 12) {
+                            streamIsland
+                                .frame(width: vm.isPreviewVisible ? 390 : 556)
 
-                        if vm.isPreviewVisible {
-                            if let detail = vm.selectedDetail {
-                                inspectorIsland(detail: detail)
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Color.clear
-                                    .frame(maxWidth: .infinity, maxHeight: 468)
+                            if vm.isPreviewVisible {
+                                if let detail = vm.selectedDetail {
+                                    inspectorIsland(detail: detail)
+                                        .frame(maxWidth: .infinity)
+                                } else {
+                                    Color.clear
+                                        .frame(maxWidth: .infinity, maxHeight: 468)
+                                }
                             }
                         }
                     }
                 }
+                .padding(22)
             }
-            .padding(22)
         }
         .onChange(of: vm.focusToken) { _, _ in
             isSearchFocused = true
@@ -259,6 +263,7 @@ struct LiquidGlassRootView: View {
                                 .id(item.id)
                                 .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                                 .onTapGesture {
+                                    vm.isNavigatingList = true
                                     vm.selectedID = item.id
                                 }
                                 .contextMenu {
@@ -309,8 +314,8 @@ struct LiquidGlassRootView: View {
                         .transition(.opacity)
                 } else {
                     KeycapHint(keys: "↵", label: "Paste")
+                    KeycapHint(keys: "Space", label: "Zoom")
                     KeycapHint(keys: "⌘D", label: "Pin")
-                    KeycapHint(keys: "⌥⌘C", label: "OCR")
                     KeycapHint(keys: "⌘,", label: "Prefs")
                 }
                 Spacer()
@@ -364,6 +369,17 @@ struct LiquidGlassRootView: View {
                 }
 
                 Spacer(minLength: 6)
+
+                Button {
+                    vm.toggleQuickLookZoom()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.small)
+                .help("Focus Zoom (Space)")
 
                 Button {
                     vm.togglePinSelected()

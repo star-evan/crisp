@@ -25,6 +25,7 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("Vision"),
+                .linkedFramework("Quartz"),
                 .linkedFramework("QuickLookThumbnailing"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("ImageIO"),

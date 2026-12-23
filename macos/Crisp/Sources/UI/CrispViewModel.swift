@@ -69,6 +69,7 @@ final class CrispViewModel {
     var query: String = "" {
         didSet {
             if query != oldValue {
+                isNavigatingList = false
                 reload(preserveSelection: false)
             }
         }
@@ -87,6 +88,7 @@ final class CrispViewModel {
         didSet {
             if selectedID != oldValue {
                 isSecretRevealed = false
+                imageZoomScale = 1.0
                 if let id = selectedID {
                     selectedDetail = CrispCoreBridge.shared.getDetail(itemID: id)
                 } else {
@@ -100,6 +102,9 @@ final class CrispViewModel {
     var totalMatched: Int = 0
     var elapsedMicros: UInt64 = 0
     var isSecretRevealed: Bool = false
+    var isQuickLookZoomed: Bool = false
+    var imageZoomScale: CGFloat = 1.0
+    var isNavigatingList: Bool = false
     var toastMessage: String?
     var focusToken: Int = 0
 
@@ -119,6 +124,7 @@ final class CrispViewModel {
 
     var onLayoutGeometryChanged: (() -> Void)?
     var onPopupPositionChanged: ((CrispPopupPosition) -> Void)?
+    var onZoomStateChanged: ((Bool) -> Void)?
     var onPasteAction: ((CrispSummary, PasteMode) -> Void)?
     var onCopySecondaryAction: ((CrispSummary) -> Void)?
     var onOpenSettingsAction: (() -> Void)?
@@ -167,9 +173,30 @@ final class CrispViewModel {
 
     func moveSelection(delta: Int) {
         guard !items.isEmpty else { return }
+        isNavigatingList = true
         let curIdx = items.firstIndex(where: { $0.id == selectedID }) ?? 0
         let nextIdx = max(0, min(items.count - 1, curIdx + delta))
         selectedID = items[nextIdx].id
+    }
+
+    func toggleQuickLookZoom() {
+        if isQuickLookZoomed {
+            isQuickLookZoomed = false
+            imageZoomScale = 1.0
+            onZoomStateChanged?(false)
+        } else if selectedDetail != nil {
+            isQuickLookZoomed = true
+            imageZoomScale = 1.0
+            onZoomStateChanged?(true)
+        }
+    }
+
+    func resetTransientStateOnOpen() {
+        if isQuickLookZoomed {
+            isQuickLookZoomed = false
+        }
+        imageZoomScale = 1.0
+        isNavigatingList = false
     }
 
     func cycleFilter(delta: Int) {

@@ -16,6 +16,7 @@ final class CrispPanelController: NSObject {
     private var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
     private var isApplyingProgrammaticFrame = false
+    private var savedPreZoomFrame: NSRect?
 
     var onOpenSettings: (() -> Void)?
     var onTriggerMaccyImport: (() -> Void)?
@@ -96,6 +97,9 @@ final class CrispPanelController: NSObject {
             guard let self = self, self.panel.isVisible, !self.isApplyingProgrammaticFrame else { return }
             self.syncPanelFrame(repositionToAnchor: true, animated: true)
         }
+        viewModel.onZoomStateChanged = { [weak self] zoomed in
+            self?.applyZoomWindowTransition(zoomed: zoomed)
+        }
         viewModel.onPasteAction = { [weak self] item, mode in
             self?.executePaste(item: item, mode: mode)
         }
@@ -137,6 +141,8 @@ final class CrispPanelController: NSObject {
             previousApp = front
         }
 
+        savedPreZoomFrame = nil
+        viewModel.resetTransientStateOnOpen()
         viewModel.popupPosition = CrispPopupPosition.saved
         viewModel.reload(preserveSelection: false)
         syncPanelFrame(repositionToAnchor: true, animated: false)
@@ -151,7 +157,44 @@ final class CrispPanelController: NSObject {
     }
 
     func hide() {
+        savedPreZoomFrame = nil
+        if viewModel.isQuickLookZoomed {
+            viewModel.isQuickLookZoomed = false
+        }
         panel.orderOut(nil)
+    }
+
+    private func applyZoomWindowTransition(zoomed: Bool) {
+        if zoomed {
+            savedPreZoomFrame = panel.frame
+            panel.makeFirstResponder(nil)
+
+            let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+            guard let visible = screen?.visibleFrame else { return }
+            let targetW = min(1240, round(visible.width * 0.84))
+            let targetH = min(840, round(visible.height * 0.85))
+            let focusRect = NSRect(
+                x: round(visible.midX - targetW / 2.0),
+                y: round(visible.midY - targetH / 2.0),
+                width: targetW,
+                height: targetH
+            )
+            isApplyingProgrammaticFrame = true
+            panel.setFrame(focusRect, display: true, animate: false)
+            isApplyingProgrammaticFrame = false
+        } else {
+            isApplyingProgrammaticFrame = true
+            if let restore = savedPreZoomFrame {
+                panel.setFrame(restore, display: true, animate: false)
+                savedPreZoomFrame = nil
+            } else {
+                syncPanelFrame(repositionToAnchor: false, animated: false)
+            }
+            isApplyingProgrammaticFrame = false
+            DispatchQueue.main.async { [weak self] in
+                self?.viewModel.focusToken &+= 1
+            }
+        }
     }
 
     func setPopupPosition(_ position: CrispPopupPosition) {
@@ -288,6 +331,44 @@ final class CrispPanelController: NSObject {
 
         // Let Chinese/CJK IME candidate bar handle arrow/enter/esc while actively composing pinyin
         let composing = isComposingMarkedText
+
+        // Dedicated Quick Look Focus Zoom keyboard shortcuts
+        if viewModel.isQuickLookZoomed {
+            if keyCode == kVK_Space && (mods.isEmpty || mods == .shift) {
+                viewModel.toggleQuickLookZoom()
+                return true
+            }
+            if keyCode == kVK_Escape && mods.isEmpty {
+                viewModel.toggleQuickLookZoom()
+                return true
+            }
+            if (keyCode == kVK_DownArrow || keyCode == kVK_RightArrow) && mods.isEmpty {
+                viewModel.moveSelection(delta: 1)
+                return true
+            }
+            if (keyCode == kVK_UpArrow || keyCode == kVK_LeftArrow) && mods.isEmpty {
+                viewModel.moveSelection(delta: -1)
+                return true
+            }
+            if (keyCode == kVK_ANSI_Equal || keyCode == kVK_ANSI_KeypadPlus) && (mods.isEmpty || mods == .command || mods == .shift) {
+                viewModel.imageZoomScale = min(4.0, viewModel.imageZoomScale + 0.5)
+                return true
+            }
+            if (keyCode == kVK_ANSI_Minus || keyCode == kVK_ANSI_KeypadMinus) && (mods.isEmpty || mods == .command) {
+                viewModel.imageZoomScale = max(1.0, viewModel.imageZoomScale - 0.5)
+                return true
+            }
+            if (keyCode == kVK_ANSI_0 || keyCode == kVK_ANSI_Keypad0) && (mods.isEmpty || mods == .command) {
+                viewModel.imageZoomScale = 1.0
+                return true
+            }
+        } else if !composing && keyCode == kVK_Space {
+            // Space opens Quick Look Focus Zoom when query is empty, after arrow/click list selection, or with Shift+Space
+            if mods == .shift || (mods.isEmpty && (viewModel.query.isEmpty || viewModel.isNavigatingList)) {
+                viewModel.toggleQuickLookZoom()
+                return true
+            }
+        }
 
         // Down / Up arrows (+ PageDown / PageUp + Cmd+Up/Down)
         if !composing && keyCode == kVK_DownArrow {
@@ -520,8 +601,9 @@ final class CrispPanelController: NSObject {
     }
 
     @objc private func handlePanelDidMove() {
-        // Persist user-dragged position whenever physically dragged with the mouse
+        // Persist user-dragged position whenever physically dragged with the mouse (only in normal unzoomed state)
         guard !isApplyingProgrammaticFrame,
+              !viewModel.isQuickLookZoomed,
               panel.isVisible,
               (NSEvent.pressedMouseButtons & 1) != 0 else {
             return
