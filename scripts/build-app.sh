@@ -38,10 +38,10 @@ echo "==> [2/4] Building Native macOS 26/27 Liquid Glass UI..."
 cd "${ROOT_DIR}/macos/Crisp"
 if [[ "${UNIVERSAL}" -eq 1 ]]; then
   swift build -c release --arch arm64 --arch x86_64
-  SWIFT_BIN="${ROOT_DIR}/macos/Crisp/.build/apple/Products/Release/${APP_NAME}"
+  SWIFT_BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/${APP_NAME}"
 else
   swift build -c release
-  SWIFT_BIN="${ROOT_DIR}/macos/Crisp/.build/release/${APP_NAME}"
+  SWIFT_BIN="$(swift build -c release --show-bin-path)/${APP_NAME}"
 fi
 
 echo "==> [3/4] Compiling app-icon-gen Crisp.icon bundle (Assets.car + Crisp.icns)..."
