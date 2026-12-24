@@ -375,7 +375,7 @@ fn run_setup(uninstall: bool) -> Result<(), String> {
 
     // 1. Symlink CLI into ~/.local/bin/crisp
     fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
-    let app_cli = PathBuf::from("/Applications/Crisp.app/Contents/MacOS/crisp");
+    let app_cli = PathBuf::from("/Applications/Crisp.app/Contents/MacOS/crisp-cli");
     let target_exe = if app_cli.exists() {
         app_cli
     } else {

@@ -1,6 +1,6 @@
 cask "crisp" do
   version "0.2.0"
-  sha256 "79255029bfb5551af298c715b8e18ac31c3014886495f794c05fa72e95aa6c2a"
+  sha256 "c7a88004d7001391b520becab473e7f8358c3553bbc9d9a59e67e5d62b70de20"
 
   url "https://github.com/star-evan/crisp/releases/download/v#{version}/Crisp-macos-universal.zip"
   name "Crisp"

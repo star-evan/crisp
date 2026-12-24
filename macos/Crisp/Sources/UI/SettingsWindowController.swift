@@ -402,12 +402,12 @@ private struct CrispSettingsView: View {
 
     private func bundledCLIBinaryURL() -> URL {
         if let appExec = Bundle.main.executableURL {
-            let sibling = appExec.deletingLastPathComponent().appendingPathComponent("crisp")
+            let sibling = appExec.deletingLastPathComponent().appendingPathComponent("crisp-cli")
             if FileManager.default.isExecutableFile(atPath: sibling.path) {
                 return sibling
             }
         }
-        return URL(fileURLWithPath: "/Applications/Crisp.app/Contents/MacOS/crisp")
+        return URL(fileURLWithPath: "/Applications/Crisp.app/Contents/MacOS/crisp-cli")
     }
 
     private func runAgentSetup(uninstall: Bool = false) {

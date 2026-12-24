@@ -60,9 +60,9 @@ rm -rf "${TMP_ACTOOL}"
 
 echo "==> [4/4] Assembling & Ad-hoc Signing ${APP_BUNDLE}..."
 cp "${SWIFT_BIN}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
-cp "${ROOT_DIR}/target/release/crisp" "${APP_BUNDLE}/Contents/MacOS/crisp"
+cp "${ROOT_DIR}/target/release/crisp" "${APP_BUNDLE}/Contents/MacOS/crisp-cli"
 cp "${ROOT_DIR}/macos/Crisp/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
-chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/crisp"
+chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/crisp-cli"
 
 codesign --force --deep --sign - "${APP_BUNDLE}"
 
