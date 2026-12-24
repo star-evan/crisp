@@ -1,6 +1,6 @@
 [package]
 name = "crisp-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Sub-millisecond clipboard storage, BLAKE3 CAS image deduplication, and Nucleo fuzzy search core for Crisp on macOS."
