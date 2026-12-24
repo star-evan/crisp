@@ -99,13 +99,6 @@ struct CrispStats: Codable {
     let last_search_micros: UInt64
 }
 
-struct CrispImportReport: Codable {
-    let scanned: Int
-    let imported: Int
-    let duplicates_merged: Int
-    let images_imported: Int
-}
-
 /// Thread-safe Swift wrapper around the Rust `CrispEngine` static library.
 final class CrispCoreBridge: @unchecked Sendable {
     static let shared: CrispCoreBridge = {
@@ -258,14 +251,6 @@ final class CrispCoreBridge: @unchecked Sendable {
     func stats() -> CrispStats? {
         guard let h = handle else { return nil }
         return decodeAndFree(crisp_engine_stats(h))
-    }
-
-    func importMaccy(sqlitePath: String) -> CrispImportReport? {
-        guard let h = handle else { return nil }
-        let rawPtr = sqlitePath.withCString { ptr in
-            crisp_engine_import_maccy(h, ptr)
-        }
-        return decodeAndFree(rawPtr)
     }
 
     private func decodeAndFree<T: Decodable>(_ ptr: UnsafeMutablePointer<CChar>?) -> T? {

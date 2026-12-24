@@ -1,19 +1,17 @@
 pub mod classifier;
 pub mod engine;
 pub mod ffi;
-pub mod maccy;
 pub mod models;
 
 pub use engine::{CrispEngine, CrispError, Result};
 pub use models::{
-    ClipboardDetail, ClipboardSummary, EngineStats, FilterTab, ImportReport, IngestResult,
-    ItemKind, SearchResponse,
+    ClipboardDetail, ClipboardSummary, EngineStats, FilterTab, IngestResult, ItemKind,
+    SearchResponse,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::{params, Connection};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -37,7 +35,7 @@ mod tests {
         let dir = temp_dir("classify");
         let engine = CrispEngine::open(&dir).unwrap();
 
-        // 1. `file://` URL with Chinese & spaces (just like Maccy's raw string pain point!)
+        // 1. `file://` URL with Chinese & spaces
         let r1 = engine
             .ingest_text(
                 "file:///Users/evan/Downloads/截屏 2026-12-21 18.06.18.png",
@@ -139,71 +137,6 @@ mod tests {
         let cjk_hits = engine.search("精准验证", FilterTab::Images, 20);
         assert_eq!(cjk_hits.total_matched, 1);
         assert_eq!(cjk_hits.items[0].id, res1.id);
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_maccy_database_importer() {
-        let dir = temp_dir("maccy_import");
-        let maccy_db = dir.join("MaccyStorage.sqlite");
-
-        {
-            let conn = Connection::open(&maccy_db).unwrap();
-            conn.execute_batch(
-                "
-                CREATE TABLE ZHISTORYITEM (
-                    Z_PK INTEGER PRIMARY KEY,
-                    ZAPPLICATION VARCHAR,
-                    ZFIRSTCOPIEDAT TIMESTAMP,
-                    ZLASTCOPIEDAT TIMESTAMP,
-                    ZNUMBEROFCOPIES INTEGER,
-                    ZPIN VARCHAR,
-                    ZTITLE VARCHAR
-                );
-                CREATE TABLE ZHISTORYITEMCONTENT (
-                    Z_PK INTEGER PRIMARY KEY,
-                    ZITEM INTEGER,
-                    ZTYPE VARCHAR,
-                    ZVALUE BLOB
-                );
-                ",
-            )
-            .unwrap();
-
-            conn.execute(
-                "INSERT INTO ZHISTORYITEM (Z_PK, ZAPPLICATION, ZLASTCOPIEDAT, ZNUMBEROFCOPIES, ZPIN)
-                 VALUES (1, 'com.apple.Safari', 788000000.0, 3, 'P'),
-                        (2, 'com.apple.finder', 788000100.0, 1, '')",
-                [],
-            )
-            .unwrap();
-
-            conn.execute(
-                "INSERT INTO ZHISTORYITEMCONTENT (ZITEM, ZTYPE, ZVALUE)
-                 VALUES (1, 'public.utf8-plain-text', ?1),
-                        (2, 'public.file-url', ?2)",
-                params![
-                    b"https://github.com/star-evan/crisp".to_vec(),
-                    b"file:///Users/evan/Downloads/Recording_12-21.MP4".to_vec()
-                ],
-            )
-            .unwrap();
-        }
-
-        let engine_dir = dir.join("crisp_data");
-        let engine = CrispEngine::open(&engine_dir).unwrap();
-        let report = engine.import_maccy_db(&maccy_db).unwrap();
-        assert_eq!(report.scanned, 2);
-        assert_eq!(report.imported, 2);
-
-        let all = engine.search("", FilterTab::All, 10);
-        assert_eq!(all.items.len(), 2);
-        // Pinned item from Maccy stays pinned at top!
-        assert!(all.items[0].is_pinned);
-        assert_eq!(all.items[0].kind, ItemKind::Link);
-        assert_eq!(all.items[1].kind, ItemKind::File);
-        assert_eq!(all.items[1].badge, "VID · MP4");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

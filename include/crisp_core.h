@@ -69,7 +69,6 @@ bool crisp_engine_delete(CrispHandle *handle, int64_t item_id);
 size_t crisp_engine_clear_unpinned(CrispHandle *handle);
 
 char *crisp_engine_stats(CrispHandle *handle);
-char *crisp_engine_import_maccy(CrispHandle *handle, const char *sqlite_path);
 
 #ifdef __cplusplus
 }

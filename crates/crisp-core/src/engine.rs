@@ -1061,10 +1061,6 @@ impl CrispEngine {
         }
     }
 
-    pub fn import_maccy_db<P: AsRef<Path>>(&self, maccy_sqlite_path: P) -> Result<ImportReport> {
-        crate::maccy::import_from_maccy(self, maccy_sqlite_path.as_ref())
-    }
-
     fn try_bump_existing(
         &self,
         content_hash: &str,

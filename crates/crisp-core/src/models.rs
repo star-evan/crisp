@@ -132,11 +132,3 @@ pub struct EngineStats {
     pub db_bytes: u64,
     pub last_search_micros: u64,
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ImportReport {
-    pub scanned: usize,
-    pub imported: usize,
-    pub duplicates_merged: usize,
-    pub images_imported: usize,
-}

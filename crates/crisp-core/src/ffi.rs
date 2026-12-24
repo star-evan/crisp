@@ -230,17 +230,3 @@ pub unsafe extern "C" fn crisp_engine_stats(handle: *mut CrispHandle) -> *mut c_
     };
     to_c_json(&h.engine.stats())
 }
-
-#[no_mangle]
-pub unsafe extern "C" fn crisp_engine_import_maccy(
-    handle: *mut CrispHandle,
-    sqlite_path: *const c_char,
-) -> *mut c_char {
-    let Some(h) = handle.as_ref() else {
-        return std::ptr::null_mut();
-    };
-    match h.engine.import_maccy_db(cstr_to_str(sqlite_path)) {
-        Ok(report) => to_c_json(&report),
-        Err(_) => std::ptr::null_mut(),
-    }
-}
