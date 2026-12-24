@@ -21,9 +21,6 @@ final class SettingsWindowController: NSWindowController {
         super.init(window: win)
 
         let view = CrispSettingsView(
-            onImportMaccy: { [weak self] in
-                self?.runMaccyImportDialog()
-            },
             onHistoryCleared: { [weak self] in
                 self?.onHistoryMutated?()
             },
@@ -43,93 +40,9 @@ final class SettingsWindowController: NSWindowController {
         window?.center()
         window?.makeKeyAndOrderFront(nil)
     }
-
-    func runMaccyImportDialog(autoTryDefaultPathsFirst: Bool = false) {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidateDirs = [
-            home.appendingPathComponent("Library/Containers/org.p0deje.Maccy/Data/Library/Application Support/Maccy"),
-            home.appendingPathComponent("Library/Containers/org.p0deje.Maccy/Data/Library/Application Support"),
-            home.appendingPathComponent("Library/Application Support/Maccy")
-        ]
-
-        if autoTryDefaultPathsFirst {
-            for dir in candidateDirs {
-                for dbName in ["Storage.sqlite", "default.store"] {
-                    let dbURL = dir.appendingPathComponent(dbName)
-                    if FileManager.default.isReadableFile(atPath: dbURL.path),
-                       let report = CrispCoreBridge.shared.importMaccy(sqlitePath: dbURL.path) {
-                        finishMaccyImport(report: report)
-                        return
-                    }
-                }
-            }
-        }
-
-        NSApp.activate(ignoringOtherApps: true)
-        let openPanel = NSOpenPanel()
-        openPanel.title = "Authorize Maccy History Migration"
-        openPanel.message = "Click 'Open' to authorize reading Maccy's history folder (or Storage.sqlite)."
-        openPanel.prompt = "Import History"
-        openPanel.canChooseFiles = true
-        openPanel.canChooseDirectories = true
-        openPanel.allowsMultipleSelection = false
-
-        if let firstExisting = candidateDirs.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-            openPanel.directoryURL = firstExisting
-        } else {
-            openPanel.directoryURL = candidateDirs[0]
-        }
-
-        guard openPanel.runModal() == .OK, let selectedURL = openPanel.url else { return }
-
-        var targetSQLiteURL = selectedURL
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: selectedURL.path, isDirectory: &isDir), isDir.boolValue {
-            // Find Storage.sqlite or default.store inside selected folder (or Maccy subfolder)
-            let candidates = [
-                selectedURL.appendingPathComponent("Storage.sqlite"),
-                selectedURL.appendingPathComponent("Maccy/Storage.sqlite"),
-                selectedURL.appendingPathComponent("default.store"),
-                selectedURL.appendingPathComponent("Maccy/default.store")
-            ]
-            if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-                targetSQLiteURL = found
-            }
-        }
-
-        if let report = CrispCoreBridge.shared.importMaccy(sqlitePath: targetSQLiteURL.path) {
-            finishMaccyImport(report: report)
-        } else {
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "Could Not Read Maccy Database"
-            alert.informativeText = "Please select Maccy's folder or Storage.sqlite inside Library/Containers/org.p0deje.Maccy/Data/Library/Application Support/Maccy."
-            alert.runModal()
-        }
-    }
-
-    private func finishMaccyImport(report: CrispImportReport) {
-        onHistoryMutated?()
-        let imagesResp = CrispCoreBridge.shared.search(query: "", filter: .images, limit: 200)
-        for img in imagesResp.items {
-            if let path = img.image_path {
-                ImageProcessor.recognizeTextAsync(imagePath: path, itemID: img.id) { [weak self] _, _ in
-                    Task { @MainActor in
-                        self?.onHistoryMutated?()
-                    }
-                }
-            }
-        }
-
-        let alert = NSAlert()
-        alert.messageText = "Maccy Migration Complete"
-        alert.informativeText = "Imported \(report.imported) items (\(report.images_imported) images) and merged \(report.duplicates_merged) duplicates from \(report.scanned) Maccy records."
-        alert.runModal()
-    }
 }
 
 private struct CrispSettingsView: View {
-    let onImportMaccy: () -> Void
     let onHistoryCleared: () -> Void
     let onPositionChanged: (CrispPopupPosition) -> Void
 
@@ -311,26 +224,6 @@ private struct CrispSettingsView: View {
                         .buttonStyle(.link)
                         .font(.system(size: 11.5))
                     }
-                }
-            }
-
-            Section("Migrate from Maccy") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Import Maccy History")
-                            .font(.system(size: 13, weight: .medium))
-                        Text("Preserves texts, links, pins, copy counts, and runs Vision OCR on images.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Import Database…") {
-                        onImportMaccy()
-                        stats = CrispCoreBridge.shared.stats()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
                 }
             }
 

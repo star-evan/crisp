@@ -30,7 +30,7 @@ enum DemoSeeder {
         )
         Thread.sleep(forTimeInterval: 0.002)
 
-        // 4. `file://` Media Reference (demonstrates clean file upgrade vs Maccy raw `file:///...`)
+        // 4. `file://` Media Reference (auto-resolved into clean filename & media thumbnail)
         _ = bridge.ingestText(
             "file:///Users/evan/Downloads/Screen_Recording_2026-12-21_4K.MP4",
             sourceApp: "Finder",

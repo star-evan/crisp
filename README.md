@@ -8,7 +8,7 @@
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-A keyboard-first macOS clipboard manager built with a **Rust storage & fuzzy search core** and a **pure native Swift AppKit UI** — designed for developers and designers who love Maccy's speed, but actually copy screenshots, media files, code snippets, and credentials all day.
+A keyboard-first macOS clipboard manager built with a **Rust storage & fuzzy search core** and a **native macOS 26/27 Liquid Glass Swift UI** — built for developers and designers who copy screenshots, media files, code snippets, and credentials all day.
 
 ![Crisp Dual-Pane Preview](./docs/preview.png)
 
@@ -16,16 +16,15 @@ A keyboard-first macOS clipboard manager built with a **Rust storage & fuzzy sea
 
 ## Why Crisp?
 
-Maccy is fast for short single-line strings, but breaks down once your clipboard mixes screenshots, `file://` media paths, and multi-line notes:
+Most clipboard managers work fine for short single-line strings, but fall apart once your clipboard mixes screenshots, `file://` media paths, and multi-line notes:
 
 - **Images aren't 30px blurry specks**: Crisp renders `126×70` Retina aspect-filled cards right in the list and pairs them with an instant high-resolution **Inspector Pane** (`⌘\` to toggle compact single-column mode anytime).
 - **Search text *inside* screenshots (Offline ANE OCR)**: Every copied image is indexed in the background by macOS `Vision.framework` (`VNRecognizeTextRequest` on the Apple Neural Engine, Chinese + English, ~0% CPU). Search a phrase from a screenshot to find the image, or press `⇧⌘C` to copy just the extracted OCR text.
 - **`file://` paths & media are first-class citizens**: Copying files in Finder or `file:///Users/.../Recording.MP4` strings automatically resolves into clean filenames, byte sizes, and live `QuickLookThumbnailing` previews.
 - **Zero-bloat storage (`BLAKE3` CAS + Perceptual `dHash`)**: Uncompressed macOS TIFF screenshots are hardware-transcoded via `ImageIO` into compact PNGs + Retina JPEG thumbnails, content-addressed by `BLAKE3`, and deduplicated against rapid consecutive duplicate captures via 64-bit perceptual `dHash`.
 - **Sub-millisecond search across 50,000 items**: Powered by a 64-bit Unicode character bloom filter + [`nucleo-matcher`](https://github.com/helix-editor/nucleo) (the fuzzy matcher behind the Helix editor) over an in-memory hot index backed by SQLite (`WAL` + `mmap`).
-- **Three instant popup positioning modes**: Switch on the fly between **Screen Center** (Spotlight style), **At Mouse Cursor** (inline Maccy style with multi-monitor edge clamping), and **Top-Right Corner** (anchored cleanly beneath the macOS Menu Bar) right from the floating search capsule, Menu Bar, or `⌘,` Settings.
+- **Three instant popup positioning modes**: Switch on the fly between **Screen Center** (Spotlight style), **At Mouse Cursor** (inline cursor anchor with multi-monitor edge clamping), and **Top-Right Corner** (anchored cleanly beneath the macOS Menu Bar) right from the floating search capsule, Menu Bar, or `⌘,` Settings — or drag anywhere to remember a custom position.
 - **Built-in AI Agent Integration (`crisp` CLI + Agent Skill + `crisp mcp`)**: Bundled zero-daemon Rust binary inside `Crisp.app` lets Claude Code, Codex, Antigravity, or Claude Desktop query recent screenshots (exact PNG paths + Vision OCR text), search 50,000 items in `< 0.1ms`, and copy output — with **automatic secret redaction** and one-click setup in `⌘,` Settings.
-- **One-click migration from Maccy**: Import your existing Maccy `Storage.sqlite` history (texts, links, pins, copy counts, and images) directly from Preferences (`⌘,`).
 
 ---
 
@@ -74,7 +73,6 @@ Reproduce locally anytime with `make bench` (`cargo run --release --example benc
 │  • SQLite WAL + 256MB mmap Metadata Store                            │
 │  • BLAKE3 Content-Addressed Storage (CAS) & Orphan Garbage Collector │
 │  • Rich Classifier (file://, #HEX/RGB, Code Lang, API Secret Masker) │
-│  • Native Maccy CoreData/SwiftData SQLite Importer                   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -136,7 +134,7 @@ make universal
 | `⇥` / `⇧⇥` | Cycle filter tabs (`All`, `Images`, `Text & Code`, `Files`, `Links & Colors`, `Pinned`) |
 | `⌘\` | Toggle Dual-Pane Inspector vs. Compact Single-Column mode |
 | `⌘⌫` / `⌥⌘⌫` | Delete item / Clear all unpinned items |
-| `⌘,` | Open Preferences & **One-Click Maccy Importer** |
+| `⌘,` | Open Preferences |
 | `Esc` | Clear search query, or dismiss Crisp |
 
 ---

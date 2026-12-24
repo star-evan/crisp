@@ -31,9 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.onOpenSettings = { [weak self] in
             self?.openSettings()
         }
-        panelController.onTriggerMaccyImport = { [weak self] in
-            self?.settingsController.runMaccyImportDialog()
-        }
         panelController.statusItemFrameProvider = { [weak self] in
             guard let btn = self?.statusItem?.button, let win = btn.window else { return nil }
             let rectInWin = btn.convert(btn.bounds, to: nil)
@@ -57,12 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GlobalHotKeyManager.shared.install()
         UpdateService.shared.checkInBackgroundIfDue()
 
-        if args.contains("--import-maccy") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-                self?.settingsController.runMaccyImportDialog(autoTryDefaultPathsFirst: true)
-                self?.panelController.show()
-            }
-        } else if args.contains("--show") {
+        if args.contains("--show") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                 self?.panelController.show()
             }
@@ -121,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         seedItem.target = self
         menu.addItem(seedItem)
 
-        let prefsItem = NSMenuItem(title: "Preferences & Maccy Import…", action: #selector(openSettings), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: "Preferences…", action: #selector(openSettings), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
 

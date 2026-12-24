@@ -54,7 +54,6 @@ final class CrispPanelController: NSObject, QLPreviewPanelDataSource, QLPreviewP
     private var activeQLItem: CrispQLPreviewItem?
 
     var onOpenSettings: (() -> Void)?
-    var onTriggerMaccyImport: (() -> Void)?
     var statusItemFrameProvider: (() -> NSRect?)?
 
     private static let dualWidth: CGFloat = 908
@@ -140,9 +139,6 @@ final class CrispPanelController: NSObject, QLPreviewPanelDataSource, QLPreviewP
         }
         viewModel.onOpenSettingsAction = { [weak self] in
             self?.onOpenSettings?()
-        }
-        viewModel.onImportMaccyAction = { [weak self] in
-            self?.onTriggerMaccyImport?()
         }
     }
 

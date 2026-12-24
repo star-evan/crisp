@@ -18,7 +18,7 @@ enum HotKeyPreset: String, CaseIterable {
     var displayLabel: String {
         switch self {
         case .shiftCmdV: return "⇧⌘V (Shift + Command + V)"
-        case .shiftCmdC: return "⇧⌘C (Maccy Default)"
+        case .shiftCmdC: return "⇧⌘C (Shift + Command + C)"
         case .optionCmdV: return "⌥⌘V (Option + Command + V)"
         case .optionCmdC: return "⌥⌘C (Option + Command + C)"
         case .optionSpace: return "⌥Space (Option + Space)"

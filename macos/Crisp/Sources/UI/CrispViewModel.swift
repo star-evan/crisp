@@ -127,7 +127,6 @@ final class CrispViewModel {
     var onPasteAction: ((CrispSummary, PasteMode) -> Void)?
     var onCopySecondaryAction: ((CrispSummary) -> Void)?
     var onOpenSettingsAction: (() -> Void)?
-    var onImportMaccyAction: (() -> Void)?
 
     var selectedSummary: CrispSummary? {
         guard let id = selectedID else { return items.first }
