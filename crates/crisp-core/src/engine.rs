@@ -12,8 +12,8 @@ use thiserror::Error;
 
 use crate::classifier::{classify_files, classify_text, format_bytes, truncate_chars};
 use crate::models::{
-    ClipboardDetail, ClipboardSummary, EngineStats, FilterTab, ImportReport, IngestResult,
-    ItemKind, SearchResponse,
+    ClipboardDetail, ClipboardSummary, EngineStats, FilterTab, IngestResult, ItemKind,
+    SearchResponse,
 };
 
 #[derive(Debug, Error)]
