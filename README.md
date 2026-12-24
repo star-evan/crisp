@@ -35,7 +35,7 @@ When researching a topic or writing a spec, you usually collect scattered pieces
 
 Instead of switching tabs to paste them one by one into Codex, Claude, or Chat before typing your prompt, just keep copying as you read and tell your agent:
 
-> "Organize these and draft a XXX based on XXX — everything is already in my clipboard."
+> "Pull the notes and files from my clipboard and draft a research summary."
 
 Crisp's bundled `crisp` CLI and `SKILL.md` let local agents pull recent clipboard items, file paths, and screenshot OCR text in under 0.1 ms. Enable or revoke it anytime via **Enable AI Agent Access** in `⌘,` Settings (off by default; trades a bit of clipboard privacy for convenience while keeping API keys and passwords masked).
 
