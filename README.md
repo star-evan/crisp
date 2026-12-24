@@ -82,10 +82,20 @@ Reproduce locally anytime with `make bench` (`cargo run --release --example benc
 
 ## Installation
 
-### Homebrew
+### One-Line Install (Recommended)
+
+Installs the latest Universal Binary (`Apple Silicon + Intel`) into `/Applications/Crisp.app` without browser Gatekeeper prompts:
 
 ```bash
-brew install --cask star-evan/tap/crisp
+curl -fsSL https://raw.githubusercontent.com/star-evan/crisp/main/install.sh | bash
+```
+
+### Manual Download (GitHub Releases)
+
+Download `Crisp-macos-universal.zip` from [GitHub Releases](https://github.com/star-evan/crisp/releases/latest), drag `Crisp.app` into `/Applications`, and clear the browser quarantine attribute (Crisp is open-source and ad-hoc signed without a paid Apple Developer ID):
+
+```bash
+xattr -cr /Applications/Crisp.app
 ```
 
 ### Build from Source

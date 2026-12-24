@@ -55,6 +55,24 @@
 
 ---
 
+## 安装
+
+### 一行命令安装（推荐）
+
+自动下载最新 Apple Silicon + Intel 通用包到 `/Applications/Crisp.app` 并启动，不触发浏览器下载的 Gatekeeper 拦截弹窗：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/star-evan/crisp/main/install.sh | bash
+```
+
+### 手动下载（GitHub Releases）
+
+从 [GitHub Releases](https://github.com/star-evan/crisp/releases/latest) 下载 `Crisp-macos-universal.zip`，拖进 `/Applications` 后，在终端执行一行清掉浏览器隔离标记即可直接打开（个人开源项目，未购买付费 Apple Developer 证书）：
+
+```bash
+xattr -cr /Applications/Crisp.app
+```
+
 ## 编译与运行
 
 仅依赖 macOS 上的 **Rust (`cargo`)** 与 **Xcode / Swift 5.10+**，无任何第三方代码生成工具依赖：
