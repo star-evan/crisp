@@ -29,6 +29,24 @@ Maccy is fast for short single-line strings, but breaks down once your clipboard
 
 ---
 
+## Real-World AI Workflow: Stop Juggling Copy-Paste
+
+Suppose you are researching a topic across multiple windows and copy:
+- a local PDF / reference **file**,
+- a paper **abstract / summary**,
+- several **web page excerpts**, and
+- key **research discussion notes** (or screenshots).
+
+**Before:** Switch back and forth between apps, paste each piece one by one into Codex / Claude / Chat, organize the context manually, and finally type your prompt.
+
+**With Crisp (`CLI + Agent Skill`):** Just keep copying naturally as you read, then tell your AI agent in one sentence:
+
+> *"Organize these and draft a XXX based on XXX — everything is already in my clipboard."*
+
+Crisp's bundled `crisp` CLI + `SKILL.md` lets Claude Code, Codex, or Antigravity pull your recent clipboard items, local file paths, and screenshot OCR text in `< 0.1 ms` — with **opt-in control** right inside `⌘,` Settings (*"Trade a bit of privacy for convenience: allows your AI agent to read your clipboard via Skill; API keys and passwords remain masked by default"*).
+
+---
+
 ## Benchmarks (50,001 Mixed Items on Apple Silicon)
 
 Reproduce locally anytime with `make bench` (`cargo run --release --example bench_search`):

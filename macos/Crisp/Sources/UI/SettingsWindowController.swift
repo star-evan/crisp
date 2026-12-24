@@ -230,10 +230,15 @@ private struct CrispSettingsView: View {
             }
 
             Section("AI Agent Integration (CLI + Skill + MCP)") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Toggle(isOn: Binding(
+                        get: { agentInstalled },
+                        set: { enabled in
+                            runAgentSetup(uninstall: !enabled)
+                        }
+                    )) {
                         HStack(spacing: 6) {
-                            Text("CLI & Global Agent Skill")
+                            Text("Enable AI Agent Access (CLI + Skill)")
                                 .font(.system(size: 13, weight: .medium))
                             if agentInstalled {
                                 Text("Active")
@@ -244,17 +249,12 @@ private struct CrispSettingsView: View {
                                     .background(Capsule().fill(Color.green.opacity(0.14)))
                             }
                         }
-                        Text("Links ~/.local/bin/crisp and installs SKILL.md for Claude Code, Codex & Antigravity. Secrets stay redacted.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Button(agentInstalled ? "Reinstall" : "Install") {
-                        runAgentSetup()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+
+                    Text("为了更加的方便，舍弃一部分隐私（Agent 有 Skill 可以调用读取你的剪贴板；API Key 与密码仍默认屏蔽）。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack {
@@ -371,18 +371,22 @@ private struct CrispSettingsView: View {
         return URL(fileURLWithPath: "/Applications/Crisp.app/Contents/MacOS/crisp")
     }
 
-    private func runAgentSetup() {
+    private func runAgentSetup(uninstall: Bool = false) {
         let cliURL = bundledCLIBinaryURL()
         let proc = Process()
         proc.executableURL = cliURL
-        proc.arguments = ["setup"]
+        proc.arguments = uninstall ? ["setup", "--uninstall"] : ["setup"]
         do {
             try proc.run()
             proc.waitUntilExit()
             refreshAgentInstallStatus()
-            agentStatusNote = proc.terminationStatus == 0
-                ? "✓ Installed ~/.local/bin/crisp & global Agent Skill"
-                : "Setup exited with status \(proc.terminationStatus)"
+            if proc.terminationStatus == 0 {
+                agentStatusNote = uninstall
+                    ? "Disabled — removed ~/.local/bin/crisp & Agent Skill"
+                    : "✓ Enabled ~/.local/bin/crisp & global Agent Skill"
+            } else {
+                agentStatusNote = "Setup exited with status \(proc.terminationStatus)"
+            }
         } catch {
             agentStatusNote = "Failed to run crisp setup: \(error.localizedDescription)"
         }
