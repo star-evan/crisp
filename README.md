@@ -29,21 +29,15 @@ Maccy is fast for short single-line strings, but breaks down once your clipboard
 
 ---
 
-## Real-World AI Workflow: Stop Juggling Copy-Paste
+## Workflow Example: Leave Your Context in the Clipboard
 
-Suppose you are researching a topic across multiple windows and copy:
-- a local PDF / reference **file**,
-- a paper **abstract / summary**,
-- several **web page excerpts**, and
-- key **research discussion notes** (or screenshots).
+When researching a topic or writing a spec, you usually collect scattered pieces across windows: a local PDF, a paper abstract, a few web excerpts, and key discussion notes or screenshots from chat.
 
-**Before:** Switch back and forth between apps, paste each piece one by one into Codex / Claude / Chat, organize the context manually, and finally type your prompt.
+Instead of switching tabs to paste them one by one into Codex, Claude, or Chat before typing your prompt, just keep copying as you read and tell your agent:
 
-**With Crisp (`CLI + Agent Skill`):** Just keep copying naturally as you read, then tell your AI agent in one sentence:
+> "Organize these and draft a XXX based on XXX — everything is already in my clipboard."
 
-> *"Organize these and draft a XXX based on XXX — everything is already in my clipboard."*
-
-Crisp's bundled `crisp` CLI + `SKILL.md` lets Claude Code, Codex, or Antigravity pull your recent clipboard items, local file paths, and screenshot OCR text in `< 0.1 ms` — with **opt-in control** right inside `⌘,` Settings (*"Trade a bit of privacy for convenience: allows your AI agent to read your clipboard via Skill; API keys and passwords remain masked by default"*).
+Crisp's bundled `crisp` CLI and `SKILL.md` let local agents pull recent clipboard items, file paths, and screenshot OCR text in under 0.1 ms. Enable or revoke it anytime via **Enable AI Agent Access** in `⌘,` Settings (off by default; trades a bit of clipboard privacy for convenience while keeping API keys and passwords masked).
 
 ---
 
