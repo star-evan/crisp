@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController {
 
     init() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 590),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -142,6 +142,8 @@ private struct CrispSettingsView: View {
     @State private var autoPaste: Bool = (UserDefaults.standard.object(forKey: "CrispAutoPaste") as? Bool ?? true)
     @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @State private var axGranted: Bool = PasteService.checkAccessibility(prompt: false)
+    @State private var agentInstalled: Bool = false
+    @State private var agentStatusNote: String = ""
     @State private var stats: CrispStats? = CrispCoreBridge.shared.stats()
 
     var body: some View {
@@ -227,6 +229,52 @@ private struct CrispSettingsView: View {
                 }
             }
 
+            Section("AI Agent Integration (CLI + Skill + MCP)") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("CLI & Global Agent Skill")
+                                .font(.system(size: 13, weight: .medium))
+                            if agentInstalled {
+                                Text("Active")
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.green)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Capsule().fill(Color.green.opacity(0.14)))
+                            }
+                        }
+                        Text("Links ~/.local/bin/crisp and installs SKILL.md for Claude Code, Codex & Antigravity. Secrets stay redacted.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(agentInstalled ? "Reinstall" : "Install") {
+                        runAgentSetup()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("MCP Server (for Claude Desktop / MCP clients)")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text(agentStatusNote.isEmpty ? "Zero-daemon stdio MCP via `crisp mcp`." : agentStatusNote)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(agentStatusNote.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+                    }
+                    Spacer()
+                    Button("Copy MCP JSON") {
+                        copyMCPConfigJSON()
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                }
+            }
+
             Section("Migrate from Maccy") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -299,10 +347,62 @@ private struct CrispSettingsView: View {
             popupPosition = CrispPopupPosition.saved
             customHotKey = GlobalHotKeyManager.shared.customHotKey
             stats = CrispCoreBridge.shared.stats()
+            refreshAgentInstallStatus()
         }
         .onDisappear {
             stopRecordingShortcut()
         }
+    }
+
+    private func refreshAgentInstallStatus() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let cliExists = FileManager.default.fileExists(atPath: home.appendingPathComponent(".local/bin/crisp").path)
+        let skillExists = FileManager.default.fileExists(atPath: home.appendingPathComponent(".agents/skills/crisp/SKILL.md").path)
+        agentInstalled = cliExists && skillExists
+    }
+
+    private func bundledCLIBinaryURL() -> URL {
+        if let appExec = Bundle.main.executableURL {
+            let sibling = appExec.deletingLastPathComponent().appendingPathComponent("crisp")
+            if FileManager.default.isExecutableFile(atPath: sibling.path) {
+                return sibling
+            }
+        }
+        return URL(fileURLWithPath: "/Applications/Crisp.app/Contents/MacOS/crisp")
+    }
+
+    private func runAgentSetup() {
+        let cliURL = bundledCLIBinaryURL()
+        let proc = Process()
+        proc.executableURL = cliURL
+        proc.arguments = ["setup"]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            refreshAgentInstallStatus()
+            agentStatusNote = proc.terminationStatus == 0
+                ? "✓ Installed ~/.local/bin/crisp & global Agent Skill"
+                : "Setup exited with status \(proc.terminationStatus)"
+        } catch {
+            agentStatusNote = "Failed to run crisp setup: \(error.localizedDescription)"
+        }
+    }
+
+    private func copyMCPConfigJSON() {
+        let cliPath = bundledCLIBinaryURL().path
+        let json = """
+        {
+          "mcpServers": {
+            "crisp": {
+              "command": "\(cliPath)",
+              "args": ["mcp"]
+            }
+          }
+        }
+        """
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(json, forType: .string)
+        agentStatusNote = "✓ Copied MCP config JSON to clipboard"
     }
 
     private func toggleShortcutRecording() {

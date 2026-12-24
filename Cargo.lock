@@ -81,6 +81,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crisp-cli"
+version = "0.2.0"
+dependencies = [
+ "crisp-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "crisp-core"
 version = "0.1.0"
 dependencies = [

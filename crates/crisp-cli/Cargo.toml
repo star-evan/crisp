@@ -1,0 +1,15 @@
+[package]
+name = "crisp-cli"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+description = "Fast CLI and stdio MCP server for Crisp clipboard manager on macOS."
+
+[[bin]]
+name = "crisp"
+path = "src/main.rs"
+
+[dependencies]
+crisp-core = { path = "../crisp-core" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

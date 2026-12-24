@@ -24,6 +24,7 @@ Maccy is fast for short single-line strings, but breaks down once your clipboard
 - **Zero-bloat storage (`BLAKE3` CAS + Perceptual `dHash`)**: Uncompressed macOS TIFF screenshots are hardware-transcoded via `ImageIO` into compact PNGs + Retina JPEG thumbnails, content-addressed by `BLAKE3`, and deduplicated against rapid consecutive duplicate captures via 64-bit perceptual `dHash`.
 - **Sub-millisecond search across 50,000 items**: Powered by a 64-bit Unicode character bloom filter + [`nucleo-matcher`](https://github.com/helix-editor/nucleo) (the fuzzy matcher behind the Helix editor) over an in-memory hot index backed by SQLite (`WAL` + `mmap`).
 - **Three instant popup positioning modes**: Switch on the fly between **Screen Center** (Spotlight style), **At Mouse Cursor** (inline Maccy style with multi-monitor edge clamping), and **Top-Right Corner** (anchored cleanly beneath the macOS Menu Bar) right from the floating search capsule, Menu Bar, or `⌘,` Settings.
+- **Built-in AI Agent Integration (`crisp` CLI + Agent Skill + `crisp mcp`)**: Bundled zero-daemon Rust binary inside `Crisp.app` lets Claude Code, Codex, Antigravity, or Claude Desktop query recent screenshots (exact PNG paths + Vision OCR text), search 50,000 items in `< 0.1ms`, and copy output — with **automatic secret redaction** and one-click setup in `⌘,` Settings.
 - **One-click migration from Maccy**: Import your existing Maccy `Storage.sqlite` history (texts, links, pins, copy counts, and images) directly from Preferences (`⌘,`).
 
 ---

@@ -22,6 +22,7 @@
 - **`BLAKE3` 内容寻址 + 64-bit `dHash` 感知去重**：通过 `ImageIO` 硬件层将剪贴板笨重的原始 TIFF 截图无损转为紧凑 PNG 与 Retina 缩略图，按 `BLAKE3` 哈希去重落盘，并对 5 秒内连续重复截图做感知去重。
 - **5 万条记录亚毫秒检索**：内存热索引 + 64-bit Unicode 字符布隆过滤器 + Helix 编辑器同款 [`nucleo-matcher`](https://github.com/helix-editor/nucleo) 模糊匹配引擎 + SQLite (`WAL` + `mmap`)。
 - **三种呼出定位模式随切随用**：支持 **屏幕中央（Spotlight 式）**、**跟随鼠标光标（自动多屏边缘防裁切）**、**屏幕右上角 / 菜单栏下方** 三种弹出位置，可在搜索胶囊右侧定位菜单、菜单栏右键或偏好设置（`⌘,`）一键切换。
+- **原生内置 AI Agent 接入（`crisp` CLI + 全局 Skill + `crisp mcp`）**：应用包自带轻量 Rust 二进制，在 `⌘,` 设置里一键安装 `~/.local/bin/crisp` 与全局 `SKILL.md`（并支持 `crisp mcp` 标准 `stdio` 协议），让 Claude Code / Codex / Antigravity 直接看你刚截的图与历史记录，同时默认物理过滤 API Key 等敏感密钥。
 - **一键迁移 Maccy 历史**：在偏好设置（`⌘,`）点击 `Import Database…`，即可无损导入现有 Maccy 的文本、链接、置顶与历史图片，并为导入的图片自动补齐离线 OCR 索引。
 
 ---

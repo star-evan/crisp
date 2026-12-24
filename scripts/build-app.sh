@@ -16,18 +16,22 @@ done
 
 export MACOSX_DEPLOYMENT_TARGET="26.0"
 
-echo "==> [1/4] Building Rust crisp-core static library (MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET})..."
+echo "==> [1/4] Building Rust crisp-core static library & crisp CLI (MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET})..."
 cd "${ROOT_DIR}"
 if [[ "${UNIVERSAL}" -eq 1 ]]; then
-  cargo build --release --target aarch64-apple-darwin
-  cargo build --release --target x86_64-apple-darwin
+  cargo build --release --workspace --target aarch64-apple-darwin
+  cargo build --release --workspace --target x86_64-apple-darwin
   mkdir -p "${ROOT_DIR}/target/release"
   lipo -create \
     "${ROOT_DIR}/target/aarch64-apple-darwin/release/libcrisp_core.a" \
     "${ROOT_DIR}/target/x86_64-apple-darwin/release/libcrisp_core.a" \
     -output "${ROOT_DIR}/target/release/libcrisp_core.a"
+  lipo -create \
+    "${ROOT_DIR}/target/aarch64-apple-darwin/release/crisp" \
+    "${ROOT_DIR}/target/x86_64-apple-darwin/release/crisp" \
+    -output "${ROOT_DIR}/target/release/crisp"
 else
-  cargo build --release
+  cargo build --release --workspace
 fi
 
 echo "==> [2/4] Building Native macOS 26/27 Liquid Glass UI..."
@@ -56,8 +60,9 @@ rm -rf "${TMP_ACTOOL}"
 
 echo "==> [4/4] Assembling & Ad-hoc Signing ${APP_BUNDLE}..."
 cp "${SWIFT_BIN}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+cp "${ROOT_DIR}/target/release/crisp" "${APP_BUNDLE}/Contents/MacOS/crisp"
 cp "${ROOT_DIR}/macos/Crisp/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
-chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/crisp"
 
 codesign --force --deep --sign - "${APP_BUNDLE}"
 
