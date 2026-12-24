@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController {
 
     init() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 590),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 660),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -145,6 +145,7 @@ private struct CrispSettingsView: View {
     @State private var agentInstalled: Bool = false
     @State private var agentStatusNote: String = ""
     @State private var stats: CrispStats? = CrispCoreBridge.shared.stats()
+    private var updater = UpdateService.shared
 
     var body: some View {
         Form {
@@ -275,6 +276,44 @@ private struct CrispSettingsView: View {
                 }
             }
 
+            Section("Software Update (GitHub Releases)") {
+                Toggle("Check for updates automatically", isOn: Binding(
+                    get: { updater.autoCheckEnabled },
+                    set: { updater.autoCheckEnabled = $0 }
+                ))
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Current Version: v\(updater.currentVersion)")
+                            .font(.system(size: 13, weight: .medium))
+                        updateStatusCaption
+                    }
+                    Spacer()
+                    updateActionButton
+                }
+
+                if case .downloading(let progress) = updater.state {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                }
+
+                if case .updateAvailable(_, let notes, _, let htmlURL, _) = updater.state, !notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(notes)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                        Button("View Release Notes on GitHub") {
+                            if let url = URL(string: htmlURL) {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5))
+                    }
+                }
+            }
+
             Section("Migrate from Maccy") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -389,6 +428,66 @@ private struct CrispSettingsView: View {
             }
         } catch {
             agentStatusNote = "Failed to run crisp setup: \(error.localizedDescription)"
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusCaption: some View {
+        switch updater.state {
+        case .idle:
+            Text("Checks public GitHub Releases at github.com/\(UpdateService.repoSlug)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+        case .checking:
+            Text("Checking GitHub Releases…")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+        case .upToDate(let current):
+            Text("✓ Crisp v\(current) is up to date.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.green)
+        case .updateAvailable(let version, _, _, _, let size):
+            let sizeStr = size > 0 ? " (\(CrispFormatting.formatBytes(UInt64(size))))" : ""
+            Text("New release v\(version) available\(sizeStr)")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        case .downloading(let progress):
+            Text("Downloading update… \(Int(round(progress * 100)))%")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.accentColor)
+        case .installing:
+            Text("Installing and restarting Crisp…")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.accentColor)
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButton: some View {
+        switch updater.state {
+        case .checking, .downloading, .installing:
+            ProgressView()
+                .controlSize(.small)
+        case .updateAvailable(_, _, let dlURL, let htmlURL, _):
+            Button("Download & Install") {
+                updater.downloadAndInstall(downloadURLString: dlURL, fallbackHTMLURL: htmlURL)
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+        default:
+            Button("Check Now") {
+                Task {
+                    await updater.checkForUpdates(userInitiated: true)
+                }
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
         }
     }
 

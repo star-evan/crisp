@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panelController.toggle()
         }
         GlobalHotKeyManager.shared.install()
+        UpdateService.shared.checkInBackgroundIfDue()
 
         if args.contains("--import-maccy") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
@@ -124,6 +125,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         prefsItem.target = self
         menu.addItem(prefsItem)
 
+        let updateTitle: String
+        if case .updateAvailable(let ver, _, _, _, _) = UpdateService.shared.state {
+            updateTitle = "Update Available (v\(ver))…"
+        } else {
+            updateTitle = "Check for Updates…"
+        }
+        let updateItem = NSMenuItem(title: updateTitle, action: #selector(checkForUpdatesFromMenu), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
+
         let clearItem = NSMenuItem(title: "Clear Unpinned History", action: #selector(clearHistory), keyEquivalent: "")
         clearItem.target = self
         menu.addItem(clearItem)
@@ -170,6 +181,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         settingsController.present()
+    }
+
+    @objc private func checkForUpdatesFromMenu() {
+        settingsController.present()
+        Task {
+            await UpdateService.shared.checkForUpdates(userInitiated: true)
+        }
     }
 
     @objc private func clearHistory() {
